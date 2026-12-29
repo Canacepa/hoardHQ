@@ -29,6 +29,9 @@ class CollectionsFormType extends AbstractType
         // publishing needs a confirmed email; a collection already public can still be made private
         $locked = !$options['can_publish'] && !($builder->getData()?->isPublic() ?? false);
 
+        // only the owner decides who sees the collection; contributors edit the rest
+        $owner = $options['is_owner'];
+
         $builder
             ->add('name', null, [
                 'label' => 'Collection name',
@@ -55,9 +58,13 @@ class CollectionsFormType extends AbstractType
                     ->orderBy('c.name'),
             ])
             ->add('public', CheckboxType::class, [
-                'label' => $locked ? 'Public collection (confirm your email first)' : 'Public collection',
+                'label' => match (true) {
+                    !$owner => 'Public collection (only the owner can change this)',
+                    $locked => 'Public collection (confirm your email first)',
+                    default => 'Public collection',
+                },
                 'required' => false,
-                'disabled' => $locked, // a value sent anyway is ignored
+                'disabled' => $locked || !$owner, // a value sent anyway is ignored
                 'row_attr' => ['class' => 'flex flex-row-reverse items-center justify-end gap-3'],
                 'attr' => ['class' => "inset relative h-7 w-12 shrink-0 cursor-pointer appearance-none rounded-full outline-none focus-visible:ring-2 focus-visible:ring-wine/40 before:absolute before:top-1 before:left-1 before:size-5 before:rounded-full before:bg-taupe before:shadow-[2px_2px_5px_rgb(114_47_55/.35)] before:transition-all checked:before:translate-x-5 checked:before:bg-wine disabled:cursor-not-allowed disabled:opacity-50"],
                 'label_attr' => ['class' => '!mb-0'],
@@ -106,6 +113,7 @@ class CollectionsFormType extends AbstractType
         $resolver->setDefaults([
             'data_class' => Collections::class,
             'can_publish' => false,
+            'is_owner' => true,
         ]);
     }
 }

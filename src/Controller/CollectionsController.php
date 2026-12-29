@@ -32,7 +32,8 @@ use Symfony\Component\HttpFoundation\Request;
 
 final class CollectionsController extends AbstractController
 {
-    private const ITEMS_PER_PAGE = 60;
+    use RendersCollection;
+
     private const BROWSE_PER_PAGE = 24;
 
     /** Most ids one import takes; above the longest series offered with checkboxes. More is refused, never cut short. */
@@ -140,39 +141,11 @@ final class CollectionsController extends AbstractController
     #[IsGranted('ROLE_USER')]
     public function show(Collections $collection, Request $request, EntrySorter $sorter): Response
     {
-        /** @var User $user */
-        $user = $this->getUser();
-        $canView = $collection->isPublic()
-            || $collection->getOwner() === $user
-            || $collection->getContributors()->contains($user)
-            || $collection->getViewers()->contains($user);
-        if (!$canView) {
+        if (!$collection->canBeViewedBy($this->getUser())) {
             throw $this->createAccessDeniedException();
         }
 
-        $q = trim($request->query->getString('q'));
-        $entries = $collection->getEntries()->toArray();
-        if ($q !== '') {
-            $entries = array_values(array_filter($entries, static fn (CollectionItem $e) => false !== mb_stripos($e->getItem()->getName(), $q)));
-        }
-        $sort = $sorter->sortFrom($request->query->getString('sort'), $collection);
-        // shortcut: every entry is still loaded to search and sort it, only one page is drawn; move both into SQL when
-        // collections reach thousands of items
-        [$page, $pages] = $this->page($request, \count($entries), self::ITEMS_PER_PAGE);
-
-        return $this->render('collections/show.html.twig', [
-            'q' => $q,
-            'sort' => $sort,
-            'sorts' => $sorter->optionsFor($collection),
-            'entries' => \array_slice($sorter->sort($entries, $sort), ($page - 1) * self::ITEMS_PER_PAGE, self::ITEMS_PER_PAGE),
-            'matches' => \count($entries),
-            'page' => $page,
-            'pages' => $pages,
-            'collection' => $collection,
-            'isOwner' => $collection->getOwner() === $user,
-            'canEdit' => $this->canEdit($collection, $user),
-            'isFollowing' => $collection->getFollowers()->contains($user),
-        ]);
+        return $this->renderCollection($collection, $request, $sorter);
     }
 
     #[Route('/collections/new', name: 'app_collections_new')]
@@ -475,22 +448,6 @@ final class CollectionsController extends AbstractController
         return $this->redirectToRoute('app_collections_show', ['id' => $collection->getId()] + $here);
     }
 
-    /** @return array{int, int} the page asked for, kept within what there is, and the number of pages */
-    private function page(Request $request, int $total, int $perPage): array
-    {
-        $pages = max(1, (int) ceil($total / $perPage));
-
-        return [max(1, min((int) $request->query->getString('page'), $pages)), $pages];
-    }
-
-    /** Adding items and publishing need a confirmed email address. */
-    private function isEmailConfirmed(): bool
-    {
-        $user = $this->getUser();
-
-        return $user instanceof User && $user->isVerified();
-    }
-
     /** Before a slow catalogue call: PHP locks the session, so the user's other pages would wait for it. */
     private function releaseSession(Request $request): void
     {
@@ -499,7 +456,7 @@ final class CollectionsController extends AbstractController
 
     private function canEdit(Collections $collection, ?object $user): bool
     {
-        return $user !== null && ($collection->getOwner() === $user || $collection->getContributors()->contains($user));
+        return $collection->canBeEditedBy($user);
     }
 
     #[Route('/collections/{id}/follow', name: 'app_collections_follow', requirements: ['id' => '\d+'], methods: ['POST'])]
@@ -545,7 +502,10 @@ final class CollectionsController extends AbstractController
             throw $this->createAccessDeniedException();
         }
 
-        $form = $this->createForm(CollectionsFormType::class, $collection, ['can_publish' => $this->isEmailConfirmed()]);
+        $form = $this->createForm(CollectionsFormType::class, $collection, [
+            'can_publish' => $this->isEmailConfirmed(),
+            'is_owner' => $collection->getOwner() === $this->getUser(),
+        ]);
         $form->handleRequest($request);
         if ($form->isSubmitted() && $form->isValid()) {
             $replaced = $cover->apply($collection, $form->get('cover')->getData(), $form->get('coverUpload')->getData());

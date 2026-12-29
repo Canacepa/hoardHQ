@@ -1,0 +1,19 @@
+{% extends 'base.html.twig' %}
+
+{# Shell for someone who is not logged in (the secret link): no navigation, nothing that needs a user. Children fill `content`. #}
+{% block body %}
+<div class="mx-auto flex min-h-dvh max-w-6xl flex-col gap-8 p-5 sm:p-8">
+    <header class="flex items-center justify-between gap-4">
+        <a href="{{ path('app_home') }}" class="flex items-center gap-3">
+            <span class="neu-sm flex size-11 items-center justify-center rounded-2xl font-serif text-xl font-semibold text-wine" aria-hidden="true">H</span>
+            <span class="font-serif text-2xl font-semibold tracking-tight">Hoard<span class="text-wine">HQ</span></span>
+        </a>
+        <div class="flex items-center gap-3">
+            <twig:ThemeToggle />
+            <twig:Button as="a" variant="wine" size="md" href="{{ path('app_login') }}">Log in</twig:Button>
+        </div>
+    </header>
+    <main class="flex flex-1 flex-col gap-8">{% block content %}{% endblock %}</main>
+    <footer class="flex justify-end"><a href="{{ path('app_legal') }}" class="text-xs text-muted-ink underline-offset-2 hover:underline">Legal notice</a></footer>
+</div>
+{% endblock %}

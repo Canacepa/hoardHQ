@@ -1,0 +1,98 @@
+{# The owner's Share button and its window. Params: collection. It opens by itself after a sharing action, to show what happened. #}
+{# one entry per type comes back even when empty, so drop those #}
+{% set notes = app.flashes(['share', 'share_error'])|filter(messages => messages) %}
+{% set verified = app.user.verified %}
+{% set token = csrf_token('share' ~ collection.id) %}
+{% set field = 'inset h-12 min-w-0 rounded-full px-5 text-base outline-none focus-visible:ring-2 focus-visible:ring-wine/40' %}
+{% set label = 'text-xs font-semibold uppercase tracking-[.14em] text-muted-ink' %}
+<div data-controller="dialog" data-dialog-open-value="{{ notes ? 'true' : 'false' }}">
+    <twig:Button variant="neu" size="pill" data-action="dialog#open" aria-haspopup="dialog"><twig:ux:icon name="heroicons:user-plus" class="size-5" />Share</twig:Button>
+    <dialog data-dialog-target="dialog" data-action="click->dialog#backdrop" aria-label="Share {{ collection.name }}" class="neu m-auto max-h-[88vh] w-[min(94vw,640px)] overflow-y-auto rounded-[32px] p-7 text-left text-ink backdrop:bg-ink/30 backdrop:backdrop-blur-sm">
+        <div class="flex flex-col gap-7">
+            <div class="flex items-center justify-between gap-4">
+                <h2 class="text-2xl">Share this collection</h2>
+                <twig:Button variant="neu" size="pill" data-action="dialog#close">Close</twig:Button>
+            </div>
+
+            {% for type, messages in notes %}
+                {% for message in messages %}
+                    <p role="{{ type == 'share_error' ? 'alert' : 'status' }}" class="rounded-2xl px-4 py-3 text-sm {{ type == 'share_error' ? 'bg-destructive/10 text-destructive' : 'bg-wine/10' }}">{{ message }}</p>
+                {% endfor %}
+            {% endfor %}
+
+            <section class="flex flex-col gap-3">
+                <h3 class="{{ label }}">People with access</h3>
+                <ul class="flex flex-col gap-2">
+                    {% for role, people in {contributor: collection.contributors, viewer: collection.viewers} %}
+                        {% for person in people %}
+                            <li class="inset flex items-center justify-between gap-3 rounded-2xl px-4 py-2">
+                                <span class="min-w-0 truncate"><span class="font-semibold">{{ person.username }}</span> <span class="text-sm text-muted-ink">{{ role|capitalize }}</span></span>
+                                <form method="post" action="{{ path('app_share_remove', {id: collection.id, person: person.id}) }}">
+                                    <input type="hidden" name="_token" value="{{ token }}">
+                                    <twig:Button type="submit" variant="neu" size="pill" class="h-9 px-4 text-xs" aria-label="Remove {{ person.username }}">Remove</twig:Button>
+                                </form>
+                            </li>
+                        {% endfor %}
+                    {% endfor %}
+                    {% if not collection.contributors|length and not collection.viewers|length %}<li class="text-muted-ink">Only you so far.</li>{% endif %}
+                </ul>
+                <p class="text-sm text-muted-ink">Viewers can look. Contributors can also add, edit and remove items.</p>
+            </section>
+
+            <section class="flex flex-col gap-3">
+                <h3 class="{{ label }}">Add someone by username</h3>
+                <form method="post" action="{{ path('app_share_add', {id: collection.id}) }}" class="flex flex-wrap gap-3">
+                    <input type="hidden" name="_token" value="{{ token }}">
+                    <input type="text" name="username" required aria-label="Username" placeholder="Username" autocomplete="off" class="{{ field }} flex-1">
+                    <select name="role" aria-label="Role" class="{{ field }}"><option value="viewer">Viewer</option><option value="contributor">Contributor</option></select>
+                    <twig:Button type="submit" variant="wine" size="md">Add</twig:Button>
+                </form>
+            </section>
+
+            <section class="flex flex-col gap-3">
+                <h3 class="{{ label }}">Invite by email</h3>
+                {% if verified %}
+                    <form method="post" action="{{ path('app_share_invite', {id: collection.id}) }}" class="flex flex-wrap gap-3">
+                        <input type="hidden" name="_token" value="{{ token }}">
+                        <input type="email" name="email" required maxlength="255" aria-label="Email address" placeholder="Email address" class="{{ field }} flex-1">
+                        <select name="role" aria-label="Role" class="{{ field }}"><option value="viewer">Viewer</option><option value="contributor">Contributor</option></select>
+                        <twig:Button type="submit" variant="wine" size="md">Invite</twig:Button>
+                    </form>
+                {% else %}
+                    <p class="text-muted-ink">Confirm your email address to send invitations.</p>
+                {% endif %}
+                {% set pending = collection.invitations|filter(i => not i.expired) %}
+                {% if pending|length %}
+                    <ul class="flex flex-col gap-2">
+                        {% for invitation in pending %}
+                            <li class="inset flex items-center justify-between gap-3 rounded-2xl px-4 py-2">
+                                <span class="min-w-0 truncate">{{ invitation.email }} <span class="text-sm text-muted-ink">{{ invitation.role|capitalize }}, waiting</span></span>
+                                <form method="post" action="{{ path('app_share_cancel', {id: collection.id, invitation: invitation.id}) }}">
+                                    <input type="hidden" name="_token" value="{{ token }}">
+                                    <twig:Button type="submit" variant="neu" size="pill" class="h-9 px-4 text-xs" aria-label="Cancel the invitation to {{ invitation.email }}">Cancel</twig:Button>
+                                </form>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% endif %}
+            </section>
+
+            <section class="flex flex-col gap-3">
+                <h3 class="{{ label }}">Secret link</h3>
+                <p class="text-sm text-muted-ink">Anyone who has the link can look at this collection, without an account.</p>
+                {% if collection.shareToken %}
+                    <p class="inset select-all break-all rounded-2xl px-4 py-3 text-sm">{{ url('app_collections_shared', {token: collection.shareToken}) }}</p>
+                {% endif %}
+                {% if collection.shareToken or verified %}
+                    <form method="post" action="{{ path('app_share_link', {id: collection.id}) }}">
+                        <input type="hidden" name="_token" value="{{ token }}">
+                        <input type="hidden" name="enabled" value="{{ collection.shareToken ? '0' : '1' }}">
+                        <twig:Button type="submit" variant="{{ collection.shareToken ? 'neu' : 'wine' }}" size="md">{{ collection.shareToken ? 'Turn the link off' : 'Create a link' }}</twig:Button>
+                    </form>
+                {% else %}
+                    <p class="text-muted-ink">Confirm your email address to create a link.</p>
+                {% endif %}
+            </section>
+        </div>
+    </dialog>
+</div>

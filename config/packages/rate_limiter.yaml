@@ -26,3 +26,8 @@ framework:
             policy: sliding_window
             limit: 3
             interval: '1 hour'
+        # Invitation emails one account may send.
+        invitation:
+            policy: sliding_window
+            limit: 20
+            interval: '1 day'

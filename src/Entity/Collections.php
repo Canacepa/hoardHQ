@@ -13,6 +13,10 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[ORM\HasLifecycleCallbacks]
 class Collections
 {
+    public const VIEWER = 'viewer';
+    public const CONTRIBUTOR = 'contributor';
+    public const ROLES = [self::VIEWER, self::CONTRIBUTOR];
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
@@ -74,6 +78,15 @@ class Collections
     #[ORM\Column(options: ['default' => false])]
     private bool $public = false;
 
+    /** Whoever has this secret link may look at the collection; null means there is no link. */
+    #[ORM\Column(length: 32, nullable: true, unique: true)]
+    private ?string $shareToken = null;
+
+    /** @var Collection<int, CollectionInvitation> */
+    #[ORM\OneToMany(targetEntity: CollectionInvitation::class, mappedBy: 'collection')]
+    #[ORM\OrderBy(['id' => 'ASC'])]
+    private Collection $invitations;
+
     #[ORM\Column]
     private \DateTimeImmutable $updatedAt;
 
@@ -84,6 +97,7 @@ class Collections
         $this->viewers = new ArrayCollection();
         $this->followers = new ArrayCollection();
         $this->entries = new ArrayCollection();
+        $this->invitations = new ArrayCollection();
     }
 
     public function getId(): ?int
@@ -240,6 +254,50 @@ class Collections
         $this->viewers->removeElement($viewer);
 
         return $this;
+    }
+
+    /** Gives a user one role (never two), or none. The owner has no role to give. */
+    public function setRole(User $user, ?string $role): static
+    {
+        if ($user === $this->owner) {
+            return $this;
+        }
+        $this->removeViewer($user)->removeContributor($user);
+
+        return match ($role) {
+            self::VIEWER => $this->addViewer($user),
+            self::CONTRIBUTOR => $this->addContributor($user),
+            null => $this,
+        };
+    }
+
+    public function canBeEditedBy(?object $user): bool
+    {
+        return $user !== null && ($user === $this->owner || $this->contributors->contains($user));
+    }
+
+    public function canBeViewedBy(?object $user): bool
+    {
+        return $this->public || $this->canBeEditedBy($user) || ($user !== null && $this->viewers->contains($user));
+    }
+
+    public function getShareToken(): ?string
+    {
+        return $this->shareToken;
+    }
+
+    /** A new secret link each time it is turned on, so an old one stays dead. */
+    public function setLinkSharing(bool $on): static
+    {
+        $this->shareToken = $on ? ($this->shareToken ?? bin2hex(random_bytes(16))) : null;
+
+        return $this;
+    }
+
+    /** @return Collection<int, CollectionInvitation> */
+    public function getInvitations(): Collection
+    {
+        return $this->invitations;
     }
 
     public function getThumbnail(): ?string

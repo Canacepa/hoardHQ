@@ -1,16 +1,19 @@
-{% extends 'layout/app.html.twig' %}
+{# The secret link opens this page logged out too. #}
+{% extends app.user ? 'layout/app.html.twig' : 'layout/guest.html.twig' %}
 
 {% import '_macros/category.html.twig' as cat %}
 
 {% block title %} - {{ collection.name }}{% endblock %}
 
 {% block back %}
+    {% if app.user %}
     <div class="flex items-center gap-3">
         <twig:Button as="a" variant="neu" size="md" href="{{ path(isOwner ? 'app_collections' : 'app_browse') }}" data-controller="back" data-action="back#go">← Back</twig:Button>
         {% if isOwner %}
             <twig:Button as="a" variant="neu" size="md" href="{{ path('app_collections') }}">All my collections</twig:Button>
         {% endif %}
     </div>
+    {% endif %}
 {% endblock %}
 
 {% block content %}
@@ -24,14 +27,22 @@
             {% if canEdit %}
                 <twig:Button as="a" variant="neu" size="pill" href="{{ path('app_collections_edit', {id: collection.id}) }}" aria-label="Edit collection" title="Edit collection"><twig:ux:icon name="heroicons:pencil-square" class="size-5" /></twig:Button>
             {% endif %}
+            {% if isOwner %}
+                {% include 'sharing/_dialog.html.twig' with {collection: collection} only %}
+            {% elseif app.user and (canEdit or collection.viewers.contains(app.user)) %}
+                <form method="post" action="{{ path('app_share_leave', {id: collection.id}) }}">
+                    <input type="hidden" name="_token" value="{{ csrf_token('leave' ~ collection.id) }}">
+                    <twig:Button type="submit" variant="neu" size="pill"><twig:ux:icon name="heroicons:arrow-right-on-rectangle" class="size-5" />Leave</twig:Button>
+                </form>
+            {% endif %}
         </div>
-        <p class="mt-1 text-muted-ink">By <a href="{{ path('user_profile', {slug: collection.owner.username}) }}" class="font-semibold text-wine underline underline-offset-2">{{ collection.owner.username }}</a>{% if collection.visibleCategory %} · {{ collection.visibleCategory.name }}{% endif %} · {{ collection.public ? 'Public' : 'Private' }}</p>
+        <p class="mt-1 text-muted-ink">By {% if app.user %}<a href="{{ path('user_profile', {slug: collection.owner.username}) }}" class="font-semibold text-wine underline underline-offset-2">{{ collection.owner.username }}</a>{% else %}<span class="font-semibold">{{ collection.owner.username }}</span>{% endif %}{% if collection.visibleCategory %} · {{ collection.visibleCategory.name }}{% endif %} · {{ collection.public ? 'Public' : 'Private' }}</p>
         {% if collection.description %}<p class="mt-3 max-w-2xl">{{ collection.description }}</p>{% endif %}
     </div>
     {# Right-hand column: the Follow button above the people around the collection. ml-auto keeps it on the right even when it wraps under
        the title on a narrow screen. #}
     <div class="ml-auto flex flex-col items-end gap-3">
-        {% if not isOwner and (collection.public or isFollowing) %}
+        {% if app.user and not isOwner and (collection.public or isFollowing) %}
             <form method="post" action="{{ path(isFollowing ? 'app_collections_unfollow' : 'app_collections_follow', {id: collection.id}) }}">
                 <input type="hidden" name="_token" value="{{ csrf_token('follow' ~ collection.id) }}">
                 <twig:Button type="submit" variant="{{ isFollowing ? 'neu' : 'wine' }}" size="md">
@@ -64,14 +75,17 @@
 <section aria-label="Items" class="group/sel flex flex-col gap-5"{% if canEdit %} data-controller="selection" data-action="change->selection#count"{% endif %}>
     <div class="flex flex-wrap items-center justify-between gap-4">
         <h2 class="text-[28px]">Items <span class="text-lg text-muted-ink">({{ q ? matches ~ ' of ' : '' }}{{ collection.entries|length }})</span></h2>
-        <form method="get" action="{{ path('app_collections_show', {id: collection.id}) }}" role="search" class="flex min-w-[200px] flex-1 items-center justify-end gap-3 sm:max-w-md">
+        {# the normal address or the secret link, whichever this is #}
+        {% set route = app.current_route %}
+        {% set routeParams = app.request.attributes.get('_route_params') %}
+        <form method="get" action="{{ path(route, routeParams) }}" role="search" class="flex min-w-[200px] flex-1 items-center justify-end gap-3 sm:max-w-md">
             <input type="hidden" name="sort" value="{{ sort }}">
             <label class="inset flex h-12 min-w-0 flex-1 items-center gap-2.5 rounded-full px-5 text-muted-ink focus-within:ring-2 focus-within:ring-wine/40">
                 <twig:ux:icon name="heroicons:magnifying-glass" class="size-5 shrink-0" />
                 <span class="sr-only">Search items</span>
                 <input type="search" name="q" value="{{ q }}" placeholder="Search items" class="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-muted-ink/80">
             </label>
-            {% if q %}<twig:Button as="a" variant="link" href="{{ path('app_collections_show', {id: collection.id, sort: sort}) }}" class="h-auto px-0 font-semibold text-wine">Clear</twig:Button>{% endif %}
+            {% if q %}<twig:Button as="a" variant="link" href="{{ path(route, routeParams|merge({sort: sort})) }}" class="h-auto px-0 font-semibold text-wine">Clear</twig:Button>{% endif %}
         </form>
         {# Sort sits right beside Edit; viewers who cannot edit still get it. #}
         <div class="flex flex-wrap items-center gap-3">

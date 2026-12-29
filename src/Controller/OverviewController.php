@@ -50,11 +50,11 @@ final class OverviewController extends AbstractController
             return $result;
         });
 
-        // the result is cached: leave out what was added since, and collections that are gone
-        $result['releases'] = array_values(array_filter($result['releases'], static function (array $release) use ($collections, $entries) {
+        // the result is cached: leave out what was added since, and collections that are gone or no longer shared with them
+        $result['releases'] = array_values(array_filter($result['releases'], static function (array $release) use ($collections, $entries, $user) {
             $collection = $collections->find($release['collectionId']);
 
-            return $collection && !\in_array($release['externalId'], $entries->externalIds($collection, $release['source']), true);
+            return $collection?->canBeEditedBy($user) && !\in_array($release['externalId'], $entries->externalIds($collection, $release['source']), true);
         }));
 
         return $this->render('overview/_updates.html.twig', $result);
