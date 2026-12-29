@@ -122,6 +122,26 @@ final class CollectionsControllerTest extends WebTestCase
         $em->flush();
     }
 
+    public function testSlowCatalogueCallsDoNotHoldTheSessionLock(): void
+    {
+        $this->client->disableReboot();
+        $container = static::getContainer();
+        $locked = [];
+        $tmdb = new MockHttpClient(function () use ($container, &$locked): MockResponse {
+            $locked[] = $container->get('request_stack')->getMainRequest()->getSession()->isStarted();
+
+            return new MockResponse('', ['http_code' => 500]);
+        });
+        $container->set(TmdbProvider::class, new TmdbProvider($tmdb, 'x'));
+        $url = '/collections/' . $this->collection->getId() . '/items/import';
+        $token = $this->client->request('GET', $url)->filter('#import-form input[name="_token"]')->attr('value');
+
+        $this->client->request('GET', $url, ['q' => 'alien']);
+        $this->client->request('POST', $url, ['_token' => $token, 'externalId' => ['movie:603']]);
+
+        $this->assertSame([false, false], $locked);
+    }
+
     public function testSearchTakesLikeWildcardsLiterally(): void
     {
         $other = $this->user();

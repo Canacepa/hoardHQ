@@ -210,6 +210,7 @@ final class CollectionsController extends AbstractController
 
                     return $this->redirectToRoute('app_items_import', ['id' => $collection->getId()] + ($q !== '' ? ['q' => $q] : []));
                 }
+                $this->releaseSession($request);
                 $found = $api->fetchMany($ids, $collection->getImportType()) ?: throw $this->createNotFoundException();
                 foreach ($found as $data) {
                     $importer->add($collection, $api::SOURCE, $data);
@@ -218,6 +219,7 @@ final class CollectionsController extends AbstractController
                 return $this->redirectToRoute('app_collections_show', ['id' => $collection->getId()]);
             }
             if ($q !== '') {
+                $this->releaseSession($request);
                 $owned = array_flip($entries->externalIds($collection, $api::SOURCE));
                 $results = array_values(array_filter($api->search($q, $collection->getImportType()), static fn (array $r) => !isset($owned[$r['externalId']])));
                 // volumes that belong to a series are offered as the whole series too
@@ -242,7 +244,7 @@ final class CollectionsController extends AbstractController
      */
     #[Route('/collections/{id}/items/import/series/{key}', name: 'app_items_series', requirements: ['id' => '\d+', 'key' => '[A-Za-z0-9_-]{1,300}'], methods: ['GET'])]
     #[IsGranted('ROLE_USER')]
-    public function showSeries(Collections $collection, string $key, GoogleBooksProvider $books, CollectionItemRepository $entries): Response
+    public function showSeries(Collections $collection, string $key, Request $request, GoogleBooksProvider $books, CollectionItemRepository $entries): Response
     {
         if (!$this->canEdit($collection, $this->getUser())) {
             throw $this->createAccessDeniedException();
@@ -254,6 +256,7 @@ final class CollectionsController extends AbstractController
         $series = ['volumes' => [], 'missing' => [], 'complete' => true];
         $error = null;
         try {
+            $this->releaseSession($request);
             $series = $books->seriesVolumes($key);
         } catch (HttpClientException) {
             $error = 'The volumes could not be loaded. Try again later.';
@@ -363,7 +366,7 @@ final class CollectionsController extends AbstractController
      */
     #[Route('/collections/{id}/items/import/tv/{tv}/seasons', name: 'app_items_seasons', requirements: ['id' => '\d+', 'tv' => '\d+'], methods: ['GET'])]
     #[IsGranted('ROLE_USER')]
-    public function showSeasons(Collections $collection, int $tv, TmdbProvider $tmdb, CollectionItemRepository $entries): Response
+    public function showSeasons(Collections $collection, int $tv, Request $request, TmdbProvider $tmdb, CollectionItemRepository $entries): Response
     {
         if (!$this->canEdit($collection, $this->getUser())) {
             throw $this->createAccessDeniedException();
@@ -375,6 +378,7 @@ final class CollectionsController extends AbstractController
         $seasons = [];
         $error = null;
         try {
+            $this->releaseSession($request);
             $seasons = $tmdb->seasonsOf($tv);
         } catch (HttpClientException) {
             $error = 'The seasons could not be loaded. Try again later.';
@@ -433,6 +437,12 @@ final class CollectionsController extends AbstractController
         $em->flush();
 
         return $this->redirectToRoute('app_collections_show', ['id' => $collection->getId()]);
+    }
+
+    /** Before a slow catalogue call: PHP locks the session, so the user's other pages would wait for it. */
+    private function releaseSession(Request $request): void
+    {
+        $request->getSession()->save();
     }
 
     private function canEdit(Collections $collection, ?object $user): bool
