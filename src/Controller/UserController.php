@@ -23,10 +23,10 @@ final class UserController extends AbstractController
     {
         $user = $userRepository->findOneBy(['username' => $slug]) ?? throw $this->createNotFoundException();
 
-        // One entry per active category: how many of the user's own collections use it.
+        // One entry per active category: how many of the user's own collections use it, and the items those hold.
         $stats = [];
         foreach ($categoriesRepository->findBy(['active' => true], ['name' => 'ASC']) as $category) {
-            $stats[$category->getId()] = ['category' => $category, 'collections' => 0];
+            $stats[$category->getId()] = ['category' => $category, 'collections' => 0, 'items' => 0];
         }
         // Other people only see the public collections.
         $viewer = $this->getUser();
@@ -39,6 +39,7 @@ final class UserController extends AbstractController
             $category = $collection->getCategory();
             if ($category && isset($stats[$category->getId()])) {
                 $stats[$category->getId()]['collections']++;
+                $stats[$category->getId()]['items'] += $collection->getEntries()->count();
             }
         }
 
