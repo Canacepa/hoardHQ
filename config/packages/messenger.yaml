@@ -7,8 +7,10 @@ framework:
             async:
                 dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
                 retry_strategy:
+                    # waits 1, 5 and 25 minutes, so a short outage at the mail provider passes; links in emails last an hour
                     max_retries: 3
-                    multiplier: 2
+                    delay: 60000
+                    multiplier: 5
             failed: 'doctrine://default?queue_name=failed'
             # sync: 'sync://'
 
