@@ -55,7 +55,9 @@ final class CollectionCoverTest extends TestCase
         $this->assertSame("/uploads/covers/$first", $collection->getCoverUrl());
         $this->assertSame(CollectionCover::UPLOAD, CollectionCover::choiceOf($collection));
 
-        $cover->apply($collection, CollectionCover::UPLOAD, $this->upload());
+        $replaced = $cover->apply($collection, CollectionCover::UPLOAD, $this->upload());
+        $this->assertFileExists("$this->dir/$first"); // still there until the collection is saved
+        $cover->deleteFile($replaced);
         $this->assertFileDoesNotExist("$this->dir/$first");
         $this->assertFileExists("$this->dir/{$collection->getThumbnail()}");
     }
@@ -81,7 +83,7 @@ final class CollectionCoverTest extends TestCase
         $file = $collection->getThumbnail();
         $entry = $this->entry($collection, 7, 'https://img/alien.jpg');
 
-        $cover->apply($collection, 'item-7', null);
+        $cover->deleteFile($cover->apply($collection, 'item-7', null));
 
         $this->assertSame($entry, $collection->getCoverEntry());
         $this->assertSame('https://img/alien.jpg', $collection->getCoverUrl());
@@ -111,7 +113,7 @@ final class CollectionCoverTest extends TestCase
         $cover->apply($collection, CollectionCover::DEFAULT, $this->upload());
         $file = $collection->getThumbnail();
 
-        $cover->apply($collection, CollectionCover::DEFAULT, null);
+        $cover->deleteFile($cover->apply($collection, CollectionCover::DEFAULT, null));
 
         $this->assertNull($collection->getCoverUrl());
         $this->assertFileDoesNotExist("$this->dir/$file");
@@ -142,11 +144,8 @@ final class CollectionCoverTest extends TestCase
     {
         mkdir($this->dir);
         file_put_contents("$this->dir/keep.txt", 'x');
-        $collection = (new Collections())->setThumbnail('../keep.txt');
-
-        (new CollectionCover($this->dir))->deleteFile($collection);
-        $collection->setThumbnail('keep.txt');
-        (new CollectionCover($this->dir))->deleteFile($collection);
+        (new CollectionCover($this->dir))->deleteFile('../keep.txt');
+        (new CollectionCover($this->dir))->deleteFile('keep.txt');
 
         $this->assertFileExists("$this->dir/keep.txt");
     }

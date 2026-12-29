@@ -18,6 +18,6 @@ final class CollectionCoverCleanup
 
     public function postRemove(Collections $collection, PostRemoveEventArgs $event): void
     {
-        $this->cover->deleteFile($collection);
+        $this->cover->deleteFile($collection->getThumbnail());
     }
 }

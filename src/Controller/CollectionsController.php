@@ -512,8 +512,9 @@ final class CollectionsController extends AbstractController
         $form = $this->createForm(CollectionsFormType::class, $collection, ['can_publish' => $this->isEmailConfirmed()]);
         $form->handleRequest($request);
         if ($form->isSubmitted() && $form->isValid()) {
-            $cover->apply($collection, $form->get('cover')->getData(), $form->get('coverUpload')->getData());
+            $replaced = $cover->apply($collection, $form->get('cover')->getData(), $form->get('coverUpload')->getData());
             $em->flush();
+            $cover->deleteFile($replaced);
 
             return $this->redirectToRoute('app_collections_show', ['id' => $collection->getId()]);
         }

@@ -32,22 +32,25 @@ final class CollectionCover
      * Applies what the form sent. A new file always wins (it is the picture); otherwise the choice decides: the current
      * picture is kept, an item of this collection with a poster becomes the cover, anything else means the default icon.
      * The uploaded file must already have been validated as an image.
+     *
+     * @return string|null the picture that was replaced, for deleteFile() once the collection is saved: deleting it here
+     *                     would leave the collection pointing at nothing if the save failed
      */
-    public function apply(Collections $collection, string $choice, ?UploadedFile $upload): void
+    public function apply(Collections $collection, string $choice, ?UploadedFile $upload): ?string
     {
+        $old = $collection->getThumbnail();
         if ($upload !== null) {
             // the extension comes from the file's content, never from the client's file name
             $name = bin2hex(random_bytes(8)) . '.' . (self::imageExtension($upload->getPathname()) ?? throw new \InvalidArgumentException('Not a JPEG, PNG or WebP picture.'));
             $upload->move($this->dir, $name);
-            $this->deleteFile($collection);
             $collection->setThumbnail($name)->setCoverEntry(null);
 
-            return;
+            return $old;
         }
         if ($choice === self::UPLOAD && $collection->getThumbnail()) {
             $collection->setCoverEntry(null);
 
-            return;
+            return null;
         }
 
         // only an item of this collection, with a poster, can be its cover
@@ -59,8 +62,9 @@ final class CollectionCover
                 }
             }
         }
-        $this->deleteFile($collection);
         $collection->setThumbnail(null)->setCoverEntry($entry);
+
+        return $old;
     }
 
     /**
@@ -77,10 +81,9 @@ final class CollectionCover
         };
     }
 
-    /** Removes the uploaded picture's file, if any (the collection itself is not touched). */
-    public function deleteFile(Collections $collection): void
+    /** Removes an uploaded picture's file, if there is one by that name. */
+    public function deleteFile(?string $name): void
     {
-        $name = $collection->getThumbnail();
         // the name is one this class made; anything else in the column is never turned into a path
         if ($name && preg_match('/^[0-9a-f]{16}\.[a-z0-9]{2,5}$/', $name) && is_file($path = $this->dir . '/' . $name)) {
             unlink($path);
