@@ -56,6 +56,7 @@ final class PasswordResetControllerTest extends WebTestCase
 
         $user = static::getContainer()->get(EntityManagerInterface::class)->getRepository(User::class)->findOneBy(['username' => $this->name]);
         $this->assertTrue(static::getContainer()->get(UserPasswordHasherInterface::class)->isPasswordValid($user, 'brand-new-secret'));
+        $this->assertTrue($user->isVerified());
 
         $this->client->request('GET', $link);
         $this->assertResponseRedirects('/reset-password'); // already used

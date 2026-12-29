@@ -26,6 +26,9 @@ class CollectionsFormType extends AbstractType
         // items and their statuses belong to the category's catalogue, so it is fixed while the collection has any
         $hasItems = !($builder->getData()?->getEntries()->isEmpty() ?? true);
 
+        // publishing needs a confirmed email; a collection already public can still be made private
+        $locked = !$options['can_publish'] && !($builder->getData()?->isPublic() ?? false);
+
         $builder
             ->add('name', null, [
                 'label' => 'Collection name',
@@ -52,10 +55,11 @@ class CollectionsFormType extends AbstractType
                     ->orderBy('c.name'),
             ])
             ->add('public', CheckboxType::class, [
-                'label' => 'Public collection',
+                'label' => $locked ? 'Public collection (confirm your email first)' : 'Public collection',
                 'required' => false,
+                'disabled' => $locked, // a value sent anyway is ignored
                 'row_attr' => ['class' => 'flex flex-row-reverse items-center justify-end gap-3'],
-                'attr' => ['class' => "inset relative h-7 w-12 shrink-0 cursor-pointer appearance-none rounded-full outline-none focus-visible:ring-2 focus-visible:ring-wine/40 before:absolute before:top-1 before:left-1 before:size-5 before:rounded-full before:bg-taupe before:shadow-[2px_2px_5px_rgb(114_47_55/.35)] before:transition-all checked:before:translate-x-5 checked:before:bg-wine"],
+                'attr' => ['class' => "inset relative h-7 w-12 shrink-0 cursor-pointer appearance-none rounded-full outline-none focus-visible:ring-2 focus-visible:ring-wine/40 before:absolute before:top-1 before:left-1 before:size-5 before:rounded-full before:bg-taupe before:shadow-[2px_2px_5px_rgb(114_47_55/.35)] before:transition-all checked:before:translate-x-5 checked:before:bg-wine disabled:cursor-not-allowed disabled:opacity-50"],
                 'label_attr' => ['class' => '!mb-0'],
             ])
 
@@ -101,6 +105,7 @@ class CollectionsFormType extends AbstractType
     {
         $resolver->setDefaults([
             'data_class' => Collections::class,
+            'can_publish' => false,
         ]);
     }
 }

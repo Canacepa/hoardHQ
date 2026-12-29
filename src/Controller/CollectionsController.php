@@ -163,7 +163,7 @@ final class CollectionsController extends AbstractController
         $collection = new Collections();
         $collection->setOwner($this->getUser());
 
-        $form = $this->createForm(CollectionsFormType::class, $collection);
+        $form = $this->createForm(CollectionsFormType::class, $collection, ['can_publish' => $this->isEmailConfirmed()]);
         $form->handleRequest($request);
         if ($form->isSubmitted() && $form->isValid()) {
             $cover->apply($collection, $form->get('cover')->getData(), $form->get('coverUpload')->getData());
@@ -188,6 +188,11 @@ final class CollectionsController extends AbstractController
         }
         if (!$collection->isImportable()) {
             throw $this->createNotFoundException();
+        }
+        if (!$this->isEmailConfirmed()) {
+            $this->addFlash('error', 'Confirm your email address to add items.');
+
+            return $this->redirectToRoute('app_collections_show', ['id' => $collection->getId()]);
         }
         // Video Games come from IGDB, Board Games from BGG, books and manga from Google Books, movies and TV from TMDB.
         $api = match ($collection->getImportType()) {
@@ -248,7 +253,7 @@ final class CollectionsController extends AbstractController
     #[IsGranted('ROLE_USER')]
     public function showSeries(Collections $collection, string $key, Request $request, GoogleBooksProvider $books, CollectionItemRepository $entries): Response
     {
-        if (!$this->canEdit($collection, $this->getUser())) {
+        if (!$this->canEdit($collection, $this->getUser()) || !$this->isEmailConfirmed()) {
             throw $this->createAccessDeniedException();
         }
         if (!\in_array($collection->getImportType(), ['book', 'comic'], true)) {
@@ -371,7 +376,7 @@ final class CollectionsController extends AbstractController
     #[IsGranted('ROLE_USER')]
     public function showSeasons(Collections $collection, int $tv, Request $request, TmdbProvider $tmdb, CollectionItemRepository $entries): Response
     {
-        if (!$this->canEdit($collection, $this->getUser())) {
+        if (!$this->canEdit($collection, $this->getUser()) || !$this->isEmailConfirmed()) {
             throw $this->createAccessDeniedException();
         }
         if ($collection->getImportType() !== 'tv') {
@@ -442,6 +447,14 @@ final class CollectionsController extends AbstractController
         return $this->redirectToRoute('app_collections_show', ['id' => $collection->getId()]);
     }
 
+    /** Adding items and publishing need a confirmed email address. */
+    private function isEmailConfirmed(): bool
+    {
+        $user = $this->getUser();
+
+        return $user instanceof User && $user->isVerified();
+    }
+
     /** Before a slow catalogue call: PHP locks the session, so the user's other pages would wait for it. */
     private function releaseSession(Request $request): void
     {
@@ -496,7 +509,7 @@ final class CollectionsController extends AbstractController
             throw $this->createAccessDeniedException();
         }
 
-        $form = $this->createForm(CollectionsFormType::class, $collection);
+        $form = $this->createForm(CollectionsFormType::class, $collection, ['can_publish' => $this->isEmailConfirmed()]);
         $form->handleRequest($request);
         if ($form->isSubmitted() && $form->isValid()) {
             $cover->apply($collection, $form->get('cover')->getData(), $form->get('coverUpload')->getData());
@@ -531,7 +544,11 @@ final class CollectionsController extends AbstractController
         $ids = array_filter($request->getPayload()->all('entry'), static fn ($id) => \is_string($id) && ctype_digit($id));
         /** @var User $user */
         $user = $this->getUser();
-        $editor->apply($action, $ids, $user);
+        if ($action === 'public' && !$this->isEmailConfirmed()) {
+            $this->addFlash('error', 'Confirm your email address to make a collection public.');
+        } else {
+            $editor->apply($action, $ids, $user);
+        }
 
         // Back to the list as it was (view, sort, filter), but only to a page of this site.
         $referer = $request->headers->get('referer');

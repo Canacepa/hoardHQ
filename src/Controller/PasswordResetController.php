@@ -90,6 +90,7 @@ class PasswordResetController extends AbstractController
 
         if ($form->isSubmitted() && $form->isValid()) {
             $user->setPassword($hasher->hashPassword($user, $form->get('plainPassword')->getData()));
+            $user->setIsVerified(true); // the link could only be read in that mailbox
             $em->flush();
             $this->addFlash('success', 'Your password has been changed. Log in with the new one.');
 

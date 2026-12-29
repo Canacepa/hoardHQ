@@ -206,7 +206,7 @@ final class CollectionsControllerTest extends WebTestCase
     private function user(): User
     {
         $name = 't' . bin2hex(random_bytes(6));
-        $user = (new User())->setUsername($name)->setEmail($name . '@example.test')->setPassword('x');
+        $user = (new User())->setUsername($name)->setEmail($name . '@example.test')->setPassword('x')->setIsVerified(true);
         $em = static::getContainer()->get(EntityManagerInterface::class);
         $em->persist($user);
         $em->flush();

@@ -18,6 +18,7 @@ use Symfony\Component\Mime\Address;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use SymfonyCasts\Bundle\VerifyEmail\Exception\VerifyEmailExceptionInterface;
 
@@ -57,16 +58,7 @@ class RegistrationController extends AbstractController
             $entityManager->persist($user);
             $entityManager->flush();
 
-            // generate a signed url and email it to the user
-            $this->emailVerifier->sendEmailConfirmation('app_verify_email', $user,
-                (new TemplatedEmail())
-                    ->from(new Address('contact@canacepa.com', 'HoardHQ'))
-                    ->to((string) $user->getEmail())
-                    ->subject('Please Confirm your Email')
-                    ->htmlTemplate('registration/confirmation_email.html.twig')
-            );
-
-            // do anything else you need here, like send an email
+            $this->sendConfirmation($user);
 
             return $security->login($user, 'form_login', 'main');
         }
@@ -74,6 +66,28 @@ class RegistrationController extends AbstractController
         return $this->render('registration/register.html.twig', [
             'registrationForm' => $form,
         ]);
+    }
+
+    /** A new confirmation link for the logged-in user: the first one expires after an hour. */
+    #[Route('/verify/resend', name: 'app_verify_resend', methods: ['POST'])]
+    #[IsGranted('ROLE_USER')]
+    public function resend(Request $request, #[Target('confirmation_email')] RateLimiterFactoryInterface $confirmationEmailLimiter): Response
+    {
+        if (!$this->isCsrfTokenValid('verify-resend', $request->getPayload()->getString('_token'))) {
+            throw $this->createAccessDeniedException();
+        }
+        /** @var User $user */
+        $user = $this->getUser();
+        if (!$user->isVerified()) {
+            if ($confirmationEmailLimiter->create((string) $user->getId())->consume()->isAccepted()) {
+                $this->sendConfirmation($user);
+                $this->addFlash('success', 'We sent a new link to ' . $user->getEmail() . '.');
+            } else {
+                $this->addFlash('error', 'We already sent several links. Check your spam folder, or try again in an hour.');
+            }
+        }
+
+        return $this->redirectToRoute('app_overview');
     }
 
     #[Route('/verify/email', name: 'app_verify_email')]
@@ -95,14 +109,25 @@ class RegistrationController extends AbstractController
         try {
             $this->emailVerifier->handleEmailConfirmation($request, $user);
         } catch (VerifyEmailExceptionInterface $exception) {
-            $this->addFlash('verify_email_error', $translator->trans($exception->getReason(), [], 'VerifyEmailBundle'));
+            // the login page sends someone already logged in on to the overview, where the button for a new link is
+            $this->addFlash('error', $translator->trans($exception->getReason(), [], 'VerifyEmailBundle') . ' Once you are logged in, you can ask for a new link.');
 
-            return $this->redirectToRoute('app_register');
+            return $this->redirectToRoute('app_login');
         }
 
-        // @TODO Change the redirect on success and handle or remove the flash message in your templates
         $this->addFlash('success', 'Your email address has been verified.');
 
         return $this->redirectToRoute('app_login');
+    }
+
+    private function sendConfirmation(User $user): void
+    {
+        $this->emailVerifier->sendEmailConfirmation('app_verify_email', $user,
+            (new TemplatedEmail())
+                ->from(new Address('contact@canacepa.com', 'HoardHQ'))
+                ->to((string) $user->getEmail())
+                ->subject('Please Confirm your Email')
+                ->htmlTemplate('registration/confirmation_email.html.twig')
+        );
     }
 }

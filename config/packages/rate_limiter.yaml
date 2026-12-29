@@ -21,3 +21,8 @@ framework:
             policy: sliding_window
             limit: 30
             interval: '1 hour'
+        # New confirmation links asked for by one account.
+        confirmation_email:
+            policy: sliding_window
+            limit: 3
+            interval: '1 hour'

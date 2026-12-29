@@ -25,6 +25,18 @@
     </aside>
 
     <main class="flex min-h-0 min-w-0 flex-1 flex-col gap-8 overflow-y-auto p-2 pb-32 sm:p-5 [&>*]:shrink-0">
+        {% for type, messages in app.flashes(['success', 'error']) %}
+            {% for message in messages %}
+                <div role="alert" class="rounded-2xl px-4 py-3 text-sm {{ type == 'error' ? 'bg-destructive/10 text-destructive' : 'bg-wine/10' }}">{{ message }}</div>
+            {% endfor %}
+        {% endfor %}
+        {% if app.user and not app.user.verified %}
+            <form method="post" action="{{ path('app_verify_resend') }}" class="neu flex flex-wrap items-center justify-between gap-3 rounded-[24px] px-5 py-4">
+                <p class="text-sm">Confirm your email address to add items and publish collections. We sent a link to {{ app.user.email }}.</p>
+                <input type="hidden" name="_token" value="{{ csrf_token('verify-resend') }}">
+                <twig:Button type="submit" variant="neu" size="pill">Send a new link</twig:Button>
+            </form>
+        {% endif %}
         {% block content %}{% endblock %}
         <footer class="mt-auto flex justify-end"><a href="{{ path('app_legal') }}" class="text-xs text-muted-ink underline-offset-2 hover:underline">Legal notice</a></footer>
     </main>
