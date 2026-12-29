@@ -139,4 +139,7 @@
     </ul>
 </section>
 {% endif %}
+{% if isSelf %}
+    {% include 'user/_delete_account.html.twig' %}
+{% endif %}
 {% endblock %}

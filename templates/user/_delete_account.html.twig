@@ -1,0 +1,21 @@
+{# "Delete my account", at the bottom of your own profile. #}
+<section aria-label="Delete account" class="flex justify-end" data-controller="dialog">
+    <twig:Button type="button" variant="neu" size="pill" data-action="dialog#open" aria-haspopup="dialog"><twig:ux:icon name="heroicons:trash" class="size-5" />Delete my account</twig:Button>
+    <dialog data-dialog-target="dialog" data-action="click->dialog#backdrop" aria-label="Delete my account" class="neu m-auto w-[min(92vw,480px)] rounded-[32px] p-0 text-ink backdrop:bg-ink/30 backdrop:backdrop-blur-sm">
+        {# the padding is in here: a click on the dialog itself closes it #}
+        <div class="p-8">
+            <h2 class="text-2xl leading-tight">Delete your account?</h2>
+            <p class="mt-3">Your account, your collections with their pictures and your follows will be deleted. Items you added to other people's collections stay there. This can't be undone.</p>
+            <form method="post" action="{{ path('app_account_delete') }}" class="mt-6 flex flex-col gap-4">
+                <input type="hidden" name="_token" value="{{ csrf_token('delete-account') }}">
+                <label class="flex flex-col gap-1.5 text-sm font-semibold">Your password
+                    <input type="password" name="password" required autocomplete="current-password" class="inset h-12 rounded-full px-5 text-base font-normal outline-none focus-visible:ring-2 focus-visible:ring-wine/40">
+                </label>
+                <div class="flex flex-wrap justify-end gap-3">
+                    <twig:Button type="button" variant="neu" size="md" data-action="dialog#close">Cancel</twig:Button>
+                    <twig:Button type="submit" variant="wine" size="md">Delete for good</twig:Button>
+                </div>
+            </form>
+        </div>
+    </dialog>
+</section>

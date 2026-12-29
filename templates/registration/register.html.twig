@@ -16,7 +16,9 @@
         {{ form_row(registrationForm.username, {label: "Username"}) }}
         {{ form_row(registrationForm.email, {label: 'Email'}) }}
         {{ form_row(registrationForm.plainPassword, {label: 'Password'}) }}
-        {{ form_row(registrationForm.agreeTerms, {label: "I agree to the terms"}) }}
+        {# a new tab, so what was typed is not lost #}
+        {% set agree = 'I agree to the <a href="' ~ path('app_legal') ~ '#terms" target="_blank" class="underline underline-offset-2">terms</a> and the <a href="' ~ path('app_legal') ~ '#privacy" target="_blank" class="underline underline-offset-2">privacy notice</a>' %}
+        {{ form_row(registrationForm.agreeTerms, {label: agree, label_html: true}) }}
         <twig:Button type="submit" variant="wine" size="xl" class="mt-2">Sign up</twig:Button>
     {{ form_end(registrationForm) }}
 </div>

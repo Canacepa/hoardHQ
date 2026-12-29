@@ -14,6 +14,13 @@ use App\Service\CollectionGrouper;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Request;
 use App\Repository\UserRepository;
+use App\Entity\CollectionInvitation;
+use App\Service\CollectionUpdateChecker;
+use Symfony\Bundle\SecurityBundle\Security;
+use Symfony\Component\DependencyInjection\Attribute\Target;
+use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
+use Symfony\Contracts\Cache\CacheInterface;
 
 final class UserController extends AbstractController
 {
@@ -89,6 +96,44 @@ final class UserController extends AbstractController
             'category' => $category,
             'view' => $grouper->viewFrom($request->query->getString('view'), 'list'),
         ] + $grouper->group($collections));
+    }
+
+    /**
+     * Deletes the logged-in user for good: their collections (with covers, shares and invitations), the invitations sent
+     * to their address, and the account. Follows and shares go with it in the database; catalogue items stay, as do the
+     * items they added to other people's collections.
+     */
+    #[Route('/account/delete', name: 'app_account_delete', methods: ['POST'])]
+    #[IsGranted('ROLE_USER')]
+    public function deleteAccount(Request $request, UserPasswordHasherInterface $hasher, EntityManagerInterface $em, Security $security, CacheInterface $cache, #[Target('account_deletion')] RateLimiterFactoryInterface $accountDeletionLimiter): Response
+    {
+        if (!$this->isCsrfTokenValid('delete-account', $request->getPayload()->getString('_token'))) {
+            throw $this->createAccessDeniedException();
+        }
+        /** @var User $user */
+        $user = $this->getUser();
+        $allowed = $accountDeletionLimiter->create((string) $user->getId())->consume()->isAccepted();
+        if (!$allowed || !$hasher->isPasswordValid($user, $request->getPayload()->getString('password'))) {
+            $this->addFlash('error', $allowed ? 'Your account was not deleted: that password is wrong.' : 'Too many tries. Try again in an hour.');
+
+            return $this->redirectToRoute('user_profile', ['slug' => $user->getUserIdentifier()]);
+        }
+
+        $cache->delete(CollectionUpdateChecker::resultKey($user)); // before the removal, which clears the id
+        // through the ORM, so that CollectionCoverCleanup deletes the pictures; one flush, so it is all or nothing
+        foreach ($em->getRepository(Collections::class)->findBy(['owner' => $user]) as $collection) {
+            $em->remove($collection);
+        }
+        foreach ($em->getRepository(CollectionInvitation::class)->findBy(['email' => $user->getEmail()]) as $invitation) {
+            $em->remove($invitation);
+        }
+        $em->remove($user);
+        $em->flush();
+
+        $security->logout(false);
+        $this->addFlash('success', 'Your account and your collections have been deleted.'); // after logout, which clears the session
+
+        return $this->redirectToRoute('app_login');
     }
 
     #[Route('/user/{slug}/follow', name: 'user_follow', methods: ['POST'])]
