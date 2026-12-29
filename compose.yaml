@@ -59,6 +59,33 @@ services:
       app:
         condition: service_healthy
 
+  # copies the database and the covers to cloud storage every day; set it up in .env, see .env.prod.example
+  backup:
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM mysql:8.4
+        COPY --from=rclone/rclone:1 /usr/local/bin/rclone /usr/local/bin/
+        COPY backup.sh /backup.sh
+    image: hoardhq-backup
+    restart: unless-stopped
+    init: true
+    # the whole file, because rclone reads its storage keys (RCLONE_CONFIG_...) from the environment
+    env_file: .env
+    environment:
+      RCLONE_CONFIG: /dev/null # no config file, only the variables; stops a warning on every command
+    command: ["bash", "/backup.sh"]
+    volumes:
+      - uploads:/uploads:ro
+    healthcheck:
+      # "unhealthy" in docker compose ps: no good backup in the last 26 hours
+      test: ["CMD-SHELL", "test $$(( $$(date +%s) - $$(stat -c %Y /tmp/ok) )) -lt 93600"]
+      interval: 5m
+      start_period: 10m
+    depends_on:
+      database:
+        condition: service_healthy
+
   database:
     image: mysql:8.4
     restart: unless-stopped
