@@ -151,6 +151,37 @@ final class GoogleBooksProviderTest extends TestCase
         return $found[0];
     }
 
+    public function testASeriesThatStoppedPartWayCarriesOnWithoutRepeatingLookups(): void
+    {
+        $fails = true;
+        $provider = $this->provider(function (string $url) use (&$fails) {
+            parse_str(parse_url($url, PHP_URL_QUERY) ?? '', $q);
+            if (isset($q['startIndex'])) {
+                return new MockResponse(json_encode(['items' => (int) $q['startIndex'] === 0 ? [$this->tome(1), $this->tome(4)] : []]));
+            }
+            $n = preg_match('/Tome (\d+)"/', $q['q'], $m) ? (int) $m[1] : 0;
+            if ($n === 3 && $fails) {
+                return new MockResponse('', ['http_code' => 503]);
+            }
+
+            return new MockResponse(json_encode(['items' => [$this->tome($n)]]));
+        });
+        $key = $provider->seriesKey('One Piece', 'fr');
+
+        try {
+            $provider->seriesVolumes($key);
+            $this->fail('the lookup of volume 3 fails');
+        } catch (\Symfony\Contracts\HttpClient\Exception\HttpExceptionInterface) {
+        }
+        $this->assertCount(12, $this->urls); // ten pages, then volumes 2 and 3
+        $fails = false;
+
+        $series = $provider->seriesVolumes($key);
+
+        $this->assertSame([1, 2, 3, 4], array_map(fn ($v) => $v['attributes']['volume'], $series['volumes']));
+        $this->assertCount(13, $this->urls); // only volume 3 was asked for again
+    }
+
     public function testASeriesKeyThatIsNotOneMakesNoRequest(): void
     {
         $provider = $this->provider(fn () => $this->fail('no request expected'));

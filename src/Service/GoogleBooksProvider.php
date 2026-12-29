@@ -2,6 +2,7 @@
 
 namespace App\Service;
 
+use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\DependencyInjection\Attribute\Target;
@@ -47,7 +48,7 @@ final class GoogleBooksProvider
 
     public function __construct(
         private HttpClientInterface $http,
-        private CacheInterface $cache,
+        private CacheInterface&CacheItemPoolInterface $cache,
         private HardcoverProvider $hardcover,
         #[Autowire(env: 'GOOGLE_BOOKS_API_KEY')] private string $key,
         #[Target('google_books')] private RateLimiterFactoryInterface $googleBooksLimiter,
@@ -124,7 +125,8 @@ final class GoogleBooksProvider
 
     /**
      * Every volume of a series that Google Books knows, by volume number: the volumes its search returns for the series
-     * title, then one lookup per number missing below the highest found. Cached for a week once complete.
+     * title, then one lookup per number missing below the highest found. Cached for a week once complete; so is each
+     * lookup, so a series that runs out of time or budget carries on from there next time.
      *
      * @param string $key from seriesIn()
      * @return array{volumes: list<array{externalId: string, name: string, attributes: array<string, mixed>}>, missing: list<int>, complete: bool}
@@ -248,7 +250,7 @@ final class GoogleBooksProvider
         $series = $this->hardcover->seriesBooks($id);
 
         $lookup = function (string $isbn): ?array {
-            $found = $this->readVolumes($this->volumesRequest(['q' => 'isbn:' . $isbn, 'maxResults' => 1, 'printType' => 'books']));
+            $found = $this->lookups([['q' => 'isbn:' . $isbn, 'maxResults' => 1, 'printType' => 'books']])[0];
 
             return $found[0] ?? null;
         };
@@ -299,13 +301,13 @@ final class GoogleBooksProvider
             }
         };
 
-        // the pages of the search for the series title, all started before any is read
+        // the pages of the search for the series title
         $pages = [];
         for ($i = 0; $i < self::SERIES_PAGES; ++$i) {
-            $pages[] = $this->volumesRequest($this->seriesQuery('intitle:"' . $stem . '"', $language) + ['startIndex' => $i * self::LIMIT, 'maxResults' => self::LIMIT]);
+            $pages[] = $this->seriesQuery('intitle:"' . $stem . '"', $language) + ['startIndex' => $i * self::LIMIT, 'maxResults' => self::LIMIT];
         }
-        foreach ($pages as $page) {
-            $take($this->readVolumes($page));
+        foreach ($this->lookups($pages) as $found) {
+            $take($found);
         }
 
         // the numbers a long series is missing, looked up by their full title, a few at a time
@@ -318,12 +320,9 @@ final class GoogleBooksProvider
                     $complete = false;
                     break;
                 }
-                $requests = [];
-                foreach ($batch as $n) {
-                    $requests[$n] = $this->volumesRequest($this->seriesQuery('intitle:"' . str_replace('{n}', $this->padded($template, $n), $template['text']) . '"', $language) + ['maxResults' => 5]);
-                }
-                foreach ($requests as $response) {
-                    $take($this->readVolumes($response));
+                $queries = array_map(fn (int $n) => $this->seriesQuery('intitle:"' . str_replace('{n}', $this->padded($template, $n), $template['text']) . '"', $language) + ['maxResults' => 5], $batch);
+                foreach ($this->lookups($queries) as $found) {
+                    $take($found);
                 }
             }
         }
@@ -335,6 +334,31 @@ final class GoogleBooksProvider
             'missing' => array_values(array_diff($missing, array_keys($byNumber))),
             'complete' => $complete,
         ];
+    }
+
+    /**
+     * The volumes each query finds, in the order of the queries. Answers are kept like a complete series is, and the ones
+     * not yet known are requested all together. Only for listing a series: new releases must be asked for afresh.
+     *
+     * @param list<array<string, mixed>> $queries
+     * @return list<list<array>>
+     */
+    private function lookups(array $queries): array
+    {
+        $found = $requests = [];
+        foreach ($queries as $i => $query) {
+            $item = $this->cache->getItem('gb_q_' . sha1(json_encode($query)));
+            $found[$i] = $item->isHit() ? $item->get() : [];
+            if (!$item->isHit()) {
+                $requests[$i] = [$item, $this->volumesRequest($query)];
+            }
+        }
+        foreach ($requests as $i => [$item, $response]) {
+            $found[$i] = $this->readVolumes($response);
+            $this->cache->save($item->set($found[$i])->expiresAfter(self::SERIES_TTL));
+        }
+
+        return $found;
     }
 
     private function seriesQuery(string $q, ?string $language): array
