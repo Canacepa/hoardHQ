@@ -34,6 +34,9 @@ final class CollectionsController extends AbstractController
     /** Most ids one import takes; above the longest series offered with checkboxes. More is refused, never cut short. */
     private const MAX_IMPORT = 500;
 
+    /** A big import or a long series outlasts PHP's usual 30 seconds. */
+    private const SLOW_REQUEST_SECONDS = 120;
+
     #[Route('/collections', name: 'app_collections')]
     #[IsGranted('ROLE_USER')]
     public function index(Request $request, CollectionGrouper $grouper): Response
@@ -211,10 +214,9 @@ final class CollectionsController extends AbstractController
                     return $this->redirectToRoute('app_items_import', ['id' => $collection->getId()] + ($q !== '' ? ['q' => $q] : []));
                 }
                 $this->releaseSession($request);
+                set_time_limit(self::SLOW_REQUEST_SECONDS);
                 $found = $api->fetchMany($ids, $collection->getImportType()) ?: throw $this->createNotFoundException();
-                foreach ($found as $data) {
-                    $importer->add($collection, $api::SOURCE, $data);
-                }
+                $importer->add($collection, $api::SOURCE, $found);
 
                 return $this->redirectToRoute('app_collections_show', ['id' => $collection->getId()]);
             }
@@ -257,6 +259,7 @@ final class CollectionsController extends AbstractController
         $error = null;
         try {
             $this->releaseSession($request);
+            set_time_limit(self::SLOW_REQUEST_SECONDS);
             $series = $books->seriesVolumes($key);
         } catch (HttpClientException) {
             $error = 'The volumes could not be loaded. Try again later.';

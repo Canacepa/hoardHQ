@@ -1,0 +1,4 @@
+framework:
+    # Without a lock, simultaneous requests read the same rate limit counter and all get through. File locks are enough
+    # for one web server; a second one would need a shared store.
+    lock: flock
