@@ -59,4 +59,52 @@ final class UserControllerTest extends WebTestCase
             }
         }
     }
+
+    public function testMoreFollowersDoNotMeanMoreQueries(): void
+    {
+        $client = static::createClient();
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $user = static function () use ($em): User {
+            $user = (new User())->setUsername($name = 'f' . bin2hex(random_bytes(6)))->setEmail($name . '@example.test')->setPassword('x');
+            $em->persist($user);
+
+            return $user;
+        };
+        $owner = $user();
+        $fans = [$user(), $user(), $user()];
+        $fans[0]->follow($owner);
+        $em->flush();
+        $name = $owner->getUsername();
+        $ids = array_map(static fn (User $u) => $u->getId(), [$owner, ...$fans]);
+        $find = static fn (int $id) => static::getContainer()->get(EntityManagerInterface::class)->find(User::class, $id);
+
+        try {
+            $queries = function () use ($client, $find, $ids, $name): int {
+                static::getContainer()->get(EntityManagerInterface::class)->clear();
+                $client->loginUser($find($ids[0]));
+                static::getContainer()->get('doctrine.debug_data_holder')->reset(); // only the page's queries
+                $client->enableProfiler();
+                $client->request('GET', '/user/' . $name);
+                $this->assertSelectorTextContains('dialog[aria-label="Followers"]', 'Follow back');
+
+                return $client->getProfile()->getCollector('db')->getQueryCount();
+            };
+            $queries(); // the first visit does a little less: the logged-in user is not reloaded yet
+            $withOne = $queries();
+
+            $em = static::getContainer()->get(EntityManagerInterface::class);
+            $find($ids[2])->follow($find($ids[0]));
+            $find($ids[3])->follow($find($ids[0]));
+            $em->flush();
+
+            $this->assertSame($withOne, $queries());
+        } finally {
+            $em = static::getContainer()->get(EntityManagerInterface::class);
+            $em->clear();
+            foreach ($ids as $id) {
+                $em->remove($find($id));
+            }
+            $em->flush();
+        }
+    }
 }

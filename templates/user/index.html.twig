@@ -69,7 +69,7 @@
                                     <form method="post" action="{{ path(iFollow ? 'user_unfollow' : 'user_follow', {slug: u.username}) }}" class="flex-none">
                                         <input type="hidden" name="_token" value="{{ csrf_token('follow-user-' ~ u.id) }}">
                                         <input type="hidden" name="_back" value="{{ app.request.requestUri }}">
-                                        <twig:Button type="submit" variant="{{ iFollow ? 'neu' : 'wine' }}" size="pill" class="h-10 px-4 text-sm">{{ iFollow ? 'Unfollow' : (u.following.contains(app.user) ? 'Follow back' : 'Follow') }}</twig:Button>
+                                        <twig:Button type="submit" variant="{{ iFollow ? 'neu' : 'wine' }}" size="pill" class="h-10 px-4 text-sm">{{ iFollow ? 'Unfollow' : (app.user.followers.contains(u) ? 'Follow back' : 'Follow') }}</twig:Button>
                                     </form>
                                 {% endif %}
                             </li>
