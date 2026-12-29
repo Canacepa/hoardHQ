@@ -243,6 +243,24 @@ class CollectionItem
         return $this->syncStatus();
     }
 
+    /** After the provider changed the season list: drops ticks that no longer exist and keeps "Watched" true to them. */
+    public function syncWithSeasons(): void
+    {
+        if (!$this->watchedEpisodes) {
+            if ($this->status === self::WATCHED) {
+                $this->applyStatus(self::WATCHED); // marked before the show had season data: tick it all
+            }
+
+            return; // nothing ticked: syncing would erase "want"
+        }
+        $kept = [];
+        foreach ($this->item->getSeasonList() as ['number' => $number, 'episodes' => $episodes]) {
+            $kept[$number] = array_values(array_filter($this->watchedEpisodes[$number] ?? [], static fn (int $e) => $e <= $episodes));
+        }
+        $this->watchedEpisodes = $kept;
+        $this->syncStatus();
+    }
+
     private function syncStatus(): true
     {
         $this->watchedEpisodes = array_filter($this->watchedEpisodes ?? []) ?: null;

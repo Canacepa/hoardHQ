@@ -1,0 +1,55 @@
+{# What changed since the last login, in the overview's hero. Params: updated (items and their changes), releases (new seasons and volumes, per collection). #}
+<turbo-frame id="collection-updates">
+    {% embed 'overview/_hero.html.twig' %}
+        {% block hero %}
+            {% if updated or releases %}
+                <div class="relative flex min-w-[260px] flex-[1_1_320px] flex-col gap-4">
+                    <span class="text-xs font-semibold uppercase tracking-[.14em] text-[#fbf3e6]/85">Since you were last here</span>
+                    <h2 class="text-[40px] leading-[1.1]">Your collections changed</h2>
+                    <p class="text-sm font-medium text-[#fbf3e6]/90">{% if releases %}{{ releases|length }} new release{{ releases|length != 1 ? 's' : '' }}{% endif %}{% if releases and updated %} · {% endif %}{% if updated %}{{ updated|length }} item{{ updated|length != 1 ? 's' : '' }} refreshed{% endif %}</p>
+                </div>
+            {% else %}
+                <div class="relative flex flex-1 flex-col items-center gap-3 text-center">
+                    <span class="glass-dark flex size-16 items-center justify-center rounded-full" aria-hidden="true"><twig:ux:icon name="heroicons:check" class="size-8" /></span>
+                    <span class="text-xs font-semibold uppercase tracking-[.14em] text-[#fbf3e6]/85">Since you were last here</span>
+                    <h2 class="text-[32px] leading-[1.1]">You're all caught up</h2>
+                    <p class="max-w-md text-base text-[#fbf3e6]/90">No new seasons, volumes or changed details.</p>
+                </div>
+            {% endif %}
+            {% if updated or releases %}
+                <ul class="relative flex max-h-[420px] min-w-[240px] overflow-y-auto p-1 flex-[1_1_300px] flex-col gap-3.5">
+                    {% for release in releases %}
+                        <li class="glass-dark shrink-0 rounded-[24px] p-3.5"><span class="font-semibold">{{ release.name }}</span> is out. <a href="{{ path('app_items_import', {id: release.collectionId, q: release.query}) }}" class="font-semibold underline underline-offset-2">Add it to {{ release.collection }}</a></li>
+                    {% endfor %}
+                    {% for item in updated %}
+                        <li class="glass-dark shrink-0 rounded-[24px]">
+                            <details class="group">
+                                <summary class="flex cursor-pointer list-none items-center gap-3 rounded-[24px] p-3.5 outline-none focus-visible:ring-2 focus-visible:ring-[#fbf3e6]/70 [&::-webkit-details-marker]:hidden">
+                                    <span class="min-w-0 flex-1 truncate"><span class="font-semibold">{{ item.name }}</span> · see changes</span>
+                                    <twig:ux:icon name="heroicons:chevron-down" class="size-5 flex-none transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+                                </summary>
+                                <dl class="flex flex-col gap-3 px-3.5 pb-4 text-sm">
+                                    {% for change in item.changes %}
+                                        <div>
+                                            <dt class="font-semibold">{{ change.label }}</dt>
+                                            <dd class="flex flex-wrap items-center gap-2 text-[#fbf3e6]/90">
+                                                {% if change.label == 'Poster' %}
+                                                    {% if change.from %}<img src="{{ change.from }}" alt="Old poster" loading="lazy" class="h-28 rounded-xl opacity-70"><span aria-hidden="true">→</span>{% endif %}
+                                                    <img src="{{ change.to }}" alt="New poster" loading="lazy" class="h-28 rounded-xl">
+                                                {% elseif change.to is not null %}
+                                                    {{ change.from ?? 'none' }} → {{ change.to }}
+                                                {% else %}
+                                                    Updated
+                                                {% endif %}
+                                            </dd>
+                                        </div>
+                                    {% endfor %}
+                                </dl>
+                            </details>
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% endif %}
+        {% endblock %}
+    {% endembed %}
+</turbo-frame>

@@ -169,6 +169,8 @@ final class TmdbProvider
             $poster = ($season['poster_path'] ?? null) ?: ($show['poster_path'] ?? null);
             $items[] = [
                 'externalId' => "tv:{$show['id']}:s$number",
+                // not stored: tells an announced season from one that is out
+                'airDate' => ($season['air_date'] ?? '') ?: null,
                 'name' => mb_substr(($show['name'] ?? '') . ' — ' . $seasonName, 0, 255),
                 'attributes' => [
                     'type' => 'tv',

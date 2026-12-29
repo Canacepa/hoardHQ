@@ -34,6 +34,7 @@ final class GoogleBooksProvider
     private const SERIES_PAGES = 10;      // 10 x 20 results
     private const SERIES_MAX_VOLUME = 300;
     private const SERIES_BUDGET = 20;     // seconds
+    private const LOOKAHEAD = 6;
     // "One Piece - Chapitre 734" is a chapter, not a volume
     private const NOT_A_VOLUME = '/\b(chapitres?|chapters?|episodes?|épisodes?|parts?|parties?|season|saison)\W*$/iu';
     private const VOLUME_PATTERN = '/^(.+?)[\s,:\-–]*(?:tome|vol(?:ume)?\.?|t\.|#|n°|no\.?)?\s*0*(\d{1,3})$/iu';
@@ -142,6 +143,49 @@ final class GoogleBooksProvider
 
             return $series;
         });
+    }
+
+    /**
+     * The volumes of a title-numbered series after number $after, without loading the rest of the series: the next
+     * LOOKAHEAD numbers are asked for by title, and again as long as one of them exists (so a single volume Google lacks
+     * doesn't hide the ones behind it).
+     *
+     * @param string $sample the title of a volume of the series, which shows how the others are written
+     * @return list<array{externalId: string, name: string, attributes: array<string, mixed>}>|null null when $sample carries no volume number
+     */
+    public function nextVolumes(string $series, ?string $language, int $after, string $sample): ?array
+    {
+        // a stored name is "title: subtitle"
+        $title = $this->parseVolume($sample) ? $sample : preg_replace('/:[^:]*$/', '', $sample);
+        if (($parsed = $this->parseVolume($title)) === null) {
+            return null;
+        }
+        $template = ['text' => preg_replace('/\d+\s*$/', '{n}', trim($title)), 'width' => $parsed[2]];
+        $norm = $this->normalizeStem($series);
+
+        $started = microtime(true);
+        $volumes = [];
+        for ($from = $after + 1; $from <= self::SERIES_MAX_VOLUME && microtime(true) - $started <= self::SERIES_BUDGET; $from += self::LOOKAHEAD) {
+            $requests = [];
+            foreach (range($from, $from + self::LOOKAHEAD - 1) as $n) {
+                $requests[$n] = $this->volumesRequest($this->seriesQuery('intitle:"' . str_replace(['"', '{n}'], ['', $this->padded($template, $n)], $template['text']) . '"', $language) + ['maxResults' => 5]);
+            }
+            $found = false;
+            foreach ($requests as $n => $response) {
+                foreach ($this->readVolumes($response) as $v) {
+                    if ($v['attributes']['volume'] === $n && $this->normalizeStem($v['attributes']['series'] ?? '') === $norm) {
+                        unset($v['_template']);
+                        $volumes[$n] ??= $v;
+                        $found = true;
+                    }
+                }
+            }
+            if (!$found) {
+                break;
+            }
+        }
+
+        return array_values($volumes);
     }
 
     /**
@@ -343,7 +387,8 @@ final class GoogleBooksProvider
         return trim(preg_replace('/[^\p{L}\p{N}]+/u', ' ', $stem));
     }
 
-    private function seriesKey(string $stem, ?string $language): string
+    /** The key seriesVolumes() takes for a series recognised by its titles. */
+    public function seriesKey(string $stem, ?string $language): string
     {
         return rtrim(strtr(base64_encode(($language ?? '') . '|' . $stem), '+/', '-_'), '=');
     }

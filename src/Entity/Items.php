@@ -30,6 +30,10 @@ class Items
     #[ORM\Column(type: Types::JSON, nullable: true)]
     private ?array $attributes = null;
 
+    /** When the data was last taken from the provider: at import, then by CollectionUpdateChecker. */
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $checkedAt = null;
+
     /**
      * @var Collection<int, categories>
      */
@@ -39,6 +43,20 @@ class Items
     public function __construct()
     {
         $this->categories = new ArrayCollection();
+        $this->checkedAt = new \DateTimeImmutable();
+    }
+
+    /** Not checked for 24 hours (or ever). */
+    public function isCheckDue(): bool
+    {
+        return $this->checkedAt === null || $this->checkedAt <= new \DateTimeImmutable('-24 hours');
+    }
+
+    public function setCheckedAt(?\DateTimeImmutable $checkedAt): static
+    {
+        $this->checkedAt = $checkedAt;
+
+        return $this;
     }
 
     public function getId(): ?int

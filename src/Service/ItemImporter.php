@@ -25,7 +25,7 @@ final class ItemImporter
      */
     public function add(Collections $collection, string $source, array $data): bool
     {
-        // An existing catalog row is reused as is: items are not modified after creation.
+        // An existing catalog row is reused as is: only CollectionUpdateChecker refreshes items, from their provider.
         $item = $this->items->findOneBy(['source' => $source, 'externalId' => $data['externalId']])
             ?? (new Items())->setName($data['name'])->setSource($source)->setExternalId($data['externalId'])->setAttributes($data['attributes']);
 

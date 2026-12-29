@@ -37,6 +37,23 @@ class CollectionItemRepository extends ServiceEntityRepository
     }
 
     /**
+     * Every entry of the collections $user owns or contributes to.
+     *
+     * @return CollectionItem[]
+     */
+    public function editableBy(User $user): array
+    {
+        return $this->createQueryBuilder('e')
+            ->addSelect('c', 'i')
+            ->join('e.collection', 'c')
+            ->join('e.item', 'i')
+            ->andWhere('c.owner = :user OR :user MEMBER OF c.contributors')
+            ->setParameter('user', $user)
+            ->getQuery()
+            ->getResult();
+    }
+
+    /**
      * Most recently added entries first, across all collections owned by $owner.
      *
      * @return CollectionItem[]

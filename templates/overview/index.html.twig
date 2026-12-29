@@ -9,43 +9,37 @@
     <h1 class="text-[46px] leading-[1.1]">Your hoard</h1>
 </header>
 
-<section aria-label="Featured collection" class="relative flex flex-wrap items-center gap-8 overflow-hidden rounded-[36px] p-9 text-[#fbf3e6] shadow-[12px_12px_28px_rgb(114_47_55/.32),-8px_-8px_22px_rgb(255_252_243/.5)] dark:shadow-[12px_12px_28px_rgb(0_0_0/.5),-6px_-6px_18px_rgb(255_255_255/.04)]" style="background:linear-gradient(135deg,#8a3a44 0%,#722f37 45%,#4a1d24 100%)">
-    <div aria-hidden="true" class="absolute -top-28 -right-14 size-[360px] rounded-full bg-[radial-gradient(circle,rgb(183_168_154/.65),transparent_70%)]"></div>
-    <div aria-hidden="true" class="absolute -bottom-40 left-[30%] size-[320px] rounded-full bg-[radial-gradient(circle,rgb(232_220_198/.28),transparent_70%)]"></div>
-    {% if featured %}
-        <div class="relative flex min-w-[260px] flex-[1_1_320px] flex-col gap-4">
-            <span class="text-xs font-semibold uppercase tracking-[.14em] text-[#fbf3e6]/85">Featured collection</span>
-            <h2 class="text-[40px] leading-[1.1]">{{ featured.name }}</h2>
-            {% if featured.description %}<p class="line-clamp-2 max-w-md text-base text-[#fbf3e6]/90">{{ featured.description }}</p>{% endif %}
-            <p class="text-sm font-medium text-[#fbf3e6]/90">{{ featured.entries|length }} item{{ featured.entries|length != 1 ? 's' : '' }}{% if featured.visibleCategory %} · {{ featured.visibleCategory.name }}{% endif %}</p>
-            <div class="mt-1 flex flex-wrap gap-3">
-                <twig:Button as="a" variant="cream" size="md" href="{{ path('app_collections_show', {id: featured.id}) }}">Open collection</twig:Button>
-                {% if featured.importable %}<twig:Button as="a" variant="glass" size="md" href="{{ path('app_items_import', {id: featured.id}) }}">Add item</twig:Button>{% endif %}
-            </div>
-        </div>
-        <div class="relative flex min-w-[240px] flex-[1_1_300px] flex-col gap-3.5">
-            {% for entry in featured.entries|slice(0, 3) %}
-                <div class="glass-dark flex items-center gap-3.5 rounded-[24px] p-3.5 {{ loop.index is even ? 'sm:ml-7' : '' }}">
-                    {% if entry.item.poster %}
-                        <img src="{{ entry.item.poster }}" alt="" loading="lazy" class="size-[52px] flex-none rounded-2xl object-cover">
-                    {% else %}
-                        <span class="flex size-[52px] flex-none items-center justify-center rounded-2xl bg-[#1e060a]/30 font-serif text-2xl font-semibold" aria-hidden="true">{{ entry.item.name|first|upper }}</span>
-                    {% endif %}
-                    <span class="min-w-0 truncate font-semibold">{{ entry.item.name }}</span>
+{% if recentCollections %}
+    <turbo-frame id="collection-updates" class="block" target="_top" src="{{ path('app_overview_updates') }}">
+        {% embed 'overview/_hero.html.twig' %}
+            {% block hero %}
+                {% set bone = 'rounded-full bg-[#fbf3e6]/20' %}
+                <p role="status" class="sr-only">Checking your collections for updates…</p>
+                <div aria-hidden="true" class="relative flex min-w-[260px] flex-[1_1_320px] animate-pulse flex-col gap-4 motion-reduce:animate-none">
+                    <span class="h-3 w-40 {{ bone }}"></span>
+                    <span class="h-10 w-4/5 max-w-sm {{ bone }}"></span>
+                    <span class="h-4 w-3/5 max-w-xs {{ bone }}"></span>
                 </div>
-            {% else %}
-                <div class="glass-dark rounded-[24px] p-5 text-[#fbf3e6]/90">No items in this collection yet. Add the first one!</div>
-            {% endfor %}
-        </div>
-    {% else %}
+                <div aria-hidden="true" class="relative flex min-w-[240px] flex-[1_1_300px] animate-pulse flex-col gap-3.5 motion-reduce:animate-none">
+                    {% for i in 1..3 %}
+                        <div class="glass-dark flex h-[54px] items-center rounded-[24px] px-4"><span class="h-3 w-3/5 {{ bone }}"></span></div>
+                    {% endfor %}
+                </div>
+            {% endblock %}
+        {% endembed %}
+    </turbo-frame>
+{% else %}
+    {% embed 'overview/_hero.html.twig' %}
+        {% block hero %}
         <div class="relative flex min-w-[260px] flex-1 flex-col gap-4">
             <span class="text-xs font-semibold uppercase tracking-[.14em] text-[#fbf3e6]/85">Get started</span>
             <h2 class="text-[40px] leading-[1.1]">Start your hoard</h2>
             <p class="max-w-md text-base text-[#fbf3e6]/90">Create your first collection and start cataloguing what you keep.</p>
             <div class="mt-1"><twig:Button as="a" variant="cream" size="md" href="{{ path('app_collections_new') }}">New collection</twig:Button></div>
         </div>
-    {% endif %}
-</section>
+        {% endblock %}
+    {% endembed %}
+{% endif %}
 
 <section aria-label="Collections" class="flex flex-col gap-5">
     <div class="flex items-center justify-between gap-4">
