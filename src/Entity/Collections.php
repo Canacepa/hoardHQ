@@ -362,6 +362,20 @@ class Collections
         return $this->entries;
     }
 
+    /** Set by CollectionsRepository::preload() on the collections of a list; not stored. */
+    private ?int $entryCount = null;
+
+    /** How many items the collection holds, without loading them. */
+    public function getEntryCount(): int
+    {
+        return $this->entryCount ?? $this->entries->count();
+    }
+
+    public function setEntryCount(int $count): void
+    {
+        $this->entryCount = $count;
+    }
+
     public function isPublic(): bool
     {
         return $this->public;

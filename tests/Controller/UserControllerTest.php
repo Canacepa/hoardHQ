@@ -107,4 +107,78 @@ final class UserControllerTest extends WebTestCase
             $em->flush();
         }
     }
+
+    public function testMoreCollectionsDoNotMeanMoreQueries(): void
+    {
+        $client = static::createClient();
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $owner = (new User())->setUsername($name = 'c' . bin2hex(random_bytes(6)))->setEmail($name . '@example.test')->setPassword('x');
+        $em->persist($owner);
+        $em->flush();
+        $ownerId = $owner->getId();
+        $itemIds = $otherIds = [];
+        // each with one item, whose poster is its cover; and for each, one that someone else shares with this user
+        $add = static function (int $count) use ($ownerId, &$itemIds, &$otherIds): void {
+            $em = static::getContainer()->get(EntityManagerInterface::class);
+            $movies = $em->getRepository(Categories::class)->findOneBy(['name' => 'Movies']);
+            for ($i = 0; $i < 2 * $count; ++$i) {
+                $owner = $em->find(User::class, $ownerId);
+                if ($i >= $count) {
+                    $other = (new User())->setUsername($name = 'd' . bin2hex(random_bytes(6)))->setEmail($name . '@example.test')->setPassword('x');
+                    $em->persist($other);
+                }
+                $collection = (new Collections())->setOwner($i < $count ? $owner : $other)->setName('c')->setCategory($movies);
+                if ($i >= $count) {
+                    $collection->setRole($owner, Collections::VIEWER);
+                }
+                $item = (new Items())->setName('Film')->setAttributes(['poster' => 'https://example.test/p.jpg']);
+                $entry = (new CollectionItem())->setCollection($collection)->setItem($item);
+                array_map($em->persist(...), [$collection, $item, $entry]);
+                $em->flush();
+                $em->persist($collection->setCoverEntry($entry));
+                $em->flush();
+                $itemIds[] = $item->getId();
+                if ($i >= $count) {
+                    $otherIds[] = $other->getId();
+                }
+            }
+        };
+
+        try {
+            $queries = function (string $path) use ($client, $ownerId): int {
+                $em = static::getContainer()->get(EntityManagerInterface::class);
+                $em->clear();
+                $client->loginUser($em->find(User::class, $ownerId));
+                static::getContainer()->get('doctrine.debug_data_holder')->reset();
+                $client->enableProfiler();
+                $client->request('GET', $path);
+                $this->assertResponseIsSuccessful();
+
+                return $client->getProfile()->getCollector('db')->getQueryCount();
+            };
+            $pages = ['/collections', '/collections?view=grid&sort=items', '/collections/category/movies', "/user/$name", "/user/$name/collections/owned"];
+            $add(1);
+            $queries($pages[0]); // the first visit does a little less: the logged-in user is not reloaded yet
+            $withOne = array_map($queries, $pages);
+            $add(3);
+
+            $this->assertSame($withOne, array_map($queries, $pages));
+            $queries('/collections');
+            $this->assertSelectorTextContains('a.neu[href^="/collections/"]', '1 item');
+        } finally {
+            $em = static::getContainer()->get(EntityManagerInterface::class);
+            $em->clear();
+            foreach ($em->getRepository(Collections::class)->findBy(['owner' => [$ownerId, ...$otherIds]]) as $collection) {
+                $em->remove($collection);
+            }
+            $em->flush();
+            foreach ($itemIds as $id) {
+                $em->remove($em->find(Items::class, $id));
+            }
+            foreach ([$ownerId, ...$otherIds] as $id) {
+                $em->remove($em->find(User::class, $id));
+            }
+            $em->flush();
+        }
+    }
 }

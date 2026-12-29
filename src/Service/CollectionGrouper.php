@@ -43,13 +43,6 @@ final class CollectionGrouper
      */
     public function sort(array $collections, string $sort): array
     {
-        // counted once each: the count is a query, and a sort compares each collection many times
-        $counts = [];
-        if ($sort === 'items') {
-            foreach ($collections as $collection) {
-                $counts[spl_object_id($collection)] = $collection->getEntries()->count();
-            }
-        }
         // Every sort ends on the id so that equal collections always come out in the same order.
         usort($collections, match ($sort) {
             'newest' => static fn (Collections $a, Collections $b) => $b->getId() <=> $a->getId(),
@@ -57,7 +50,7 @@ final class CollectionGrouper
             // natural, case-insensitive: "Vol 2" comes before "Vol 10", "apple" next to "Apple"
             'name' => static fn (Collections $a, Collections $b) => strnatcasecmp($a->getName(), $b->getName()) ?: $a->getId() <=> $b->getId(),
             'name_desc' => static fn (Collections $a, Collections $b) => strnatcasecmp($b->getName(), $a->getName()) ?: $b->getId() <=> $a->getId(),
-            'items' => static fn (Collections $a, Collections $b) => [$counts[spl_object_id($b)], $b->getUpdatedAt(), $b->getId()] <=> [$counts[spl_object_id($a)], $a->getUpdatedAt(), $a->getId()],
+            'items' => static fn (Collections $a, Collections $b) => [$b->getEntryCount(), $b->getUpdatedAt(), $b->getId()] <=> [$a->getEntryCount(), $a->getUpdatedAt(), $a->getId()],
             default => static fn (Collections $a, Collections $b) => [$b->getUpdatedAt(), $b->getId()] <=> [$a->getUpdatedAt(), $a->getId()],
         });
 

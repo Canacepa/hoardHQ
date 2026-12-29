@@ -44,11 +44,12 @@ final class CollectionsController extends AbstractController
 
     #[Route('/collections', name: 'app_collections')]
     #[IsGranted('ROLE_USER')]
-    public function index(Request $request, CollectionGrouper $grouper): Response
+    public function index(Request $request, CollectionGrouper $grouper, CollectionsRepository $repository): Response
     {
         /** @var User $user */
         $user = $this->getUser();
         $all = $user->getCollectionsOwned()->toArray();
+        $repository->preload($all); // before sorting, which may need the counts
         $category = array_values(array_filter((array) ($request->query->all()['category'] ?? []), 'is_string'));
         $collections = $grouper->filter($all, $category);
         $q = trim($request->query->getString('q'));
@@ -119,7 +120,7 @@ final class CollectionsController extends AbstractController
 
     #[Route('/collections/category/{slug}', name: 'app_collections_category')]
     #[IsGranted('ROLE_USER')]
-    public function category(string $slug, CategoriesRepository $categoriesRepository): Response
+    public function category(string $slug, CategoriesRepository $categoriesRepository, CollectionsRepository $repository): Response
     {
         $category = array_find($categoriesRepository->findBy(['active' => true]), fn (Categories $c) => $c->getSlug() === $slug)
             ?? throw $this->createNotFoundException();
@@ -130,6 +131,7 @@ final class CollectionsController extends AbstractController
             $user->getCollectionsOwned()->toArray(),
             fn (Collections $c) => $c->getCategory() === $category,
         ));
+        $repository->preload($collections);
 
         return $this->render('collections/category.html.twig', [
             'category' => $category,

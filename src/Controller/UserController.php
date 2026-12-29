@@ -10,6 +10,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 use App\Entity\Collections;
 use App\Entity\User;
 use App\Repository\CategoriesRepository;
+use App\Repository\CollectionsRepository;
 use App\Service\CollectionGrouper;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Request;
@@ -26,7 +27,7 @@ final class UserController extends AbstractController
 {
     #[Route('/user/{slug}', name: 'user_profile')]
     #[IsGranted('ROLE_USER')]
-    public function index(string $slug, UserRepository $userRepository, CategoriesRepository $categoriesRepository): Response
+    public function index(string $slug, UserRepository $userRepository, CategoriesRepository $categoriesRepository, CollectionsRepository $collectionsRepository): Response
     {
         $user = $userRepository->findOneBy(['username' => $slug]) ?? throw $this->createNotFoundException();
 
@@ -42,11 +43,14 @@ final class UserController extends AbstractController
             $user->getCollectionsOwned()->toArray(),
             fn (Collections $c) => $isSelf || $c->isPublic(),
         ));
+        // your own profile also lists what is shared with you
+        $shared = $isSelf ? [...$user->getCollectionsContributor(), ...$user->getCollectionsViewer()] : [];
+        $collectionsRepository->preload([...$owned, ...$shared]);
         foreach ($owned as $collection) {
             $category = $collection->getCategory();
             if ($category && isset($stats[$category->getId()])) {
                 $stats[$category->getId()]['collections']++;
-                $stats[$category->getId()]['items'] += $collection->getEntries()->count();
+                $stats[$category->getId()]['items'] += $collection->getEntryCount();
             }
         }
 
@@ -61,7 +65,7 @@ final class UserController extends AbstractController
 
     #[Route('/user/{slug}/collections/{type}', name: 'user_collections', requirements: ['type' => 'owned|contributions|followed'])]
     #[IsGranted('ROLE_USER')]
-    public function collections(string $slug, string $type, Request $request, UserRepository $userRepository, CollectionGrouper $grouper): Response
+    public function collections(string $slug, string $type, Request $request, UserRepository $userRepository, CollectionGrouper $grouper, CollectionsRepository $collectionsRepository): Response
     {
         $user = $userRepository->findOneBy(['username' => $slug]) ?? throw $this->createNotFoundException();
         $isSelf = $user === $this->getUser();
@@ -73,6 +77,7 @@ final class UserController extends AbstractController
         };
         // Other people only see the public ones. A followed collection that went private is hidden from its follower too.
         $collections = array_filter($all->toArray(), fn (Collections $c) => ($isSelf && $type !== 'followed') || $c->isPublic());
+        $collectionsRepository->preload($collections);
         $categories = $grouper->categories($collections);
         $category = array_values(array_filter((array) ($request->query->all()['category'] ?? []), 'is_string'));
         $collections = $grouper->filter($collections, $category);
