@@ -87,6 +87,30 @@ final class GoogleBooksProviderTest extends TestCase
         $provider->search('c');
     }
 
+    public function testAnswersAreSharedSoABookJustSearchedIsAddedForFree(): void
+    {
+        $provider = $this->provider(fn (string $url) => new MockResponse(json_encode(str_contains($url, '?') ? ['items' => [$this->volume('a'), $this->volume('b')]] : $this->volume(basename($url)))));
+        $provider->search('one piece');
+        $provider->search('one piece');
+        $this->assertCount(1, $this->urls);
+
+        $found = $provider->fetchMany(['book:b', 'book:new', 'book:a']);
+
+        $this->assertSame(['book:b', 'book:new', 'book:a'], array_column($found, 'externalId'));
+        $this->assertCount(2, $this->urls); // only the book never seen
+        $this->assertStringEndsWith('/new', $this->urls[1]);
+        $provider->fetchMany(['book:new']);
+        $this->assertCount(2, $this->urls); // and it is kept too
+    }
+
+    public function testMoreBooksThanAWholeDayAllowsAreRefusedLikeAnyOverrun(): void
+    {
+        $provider = $this->provider(fn () => $this->fail('no request expected'), budget: 2);
+
+        $this->expectException(TransportException::class);
+        $provider->fetchMany(['book:a', 'book:b', 'book:c']);
+    }
+
     public function testFetchManyWithNothingValidMakesNoRequest(): void
     {
         $this->assertSame([], $this->provider(fn () => $this->fail('no request expected'))->fetchMany(['tv:1', 'book:', '']));

@@ -1,10 +1,10 @@
 framework:
     rate_limiter:
-        # Google Books requests one user may cause, so nobody uses up the site's daily quota (about 1000).
-        # Keep it at least CollectionsController::MAX_IMPORT: asking for more than the limit at once is an error, not a refusal.
+        # Google Books requests one user may cause, so that a few users cannot use up the site's daily quota (about 1000).
+        # Books already searched for cost nothing, so a large import does not need a large limit.
         google_books:
             policy: fixed_window
-            limit: 500
+            limit: 200
             interval: '1 day'
         # New accounts (each sends an email) from one address.
         registration:

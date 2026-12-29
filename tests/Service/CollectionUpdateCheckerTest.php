@@ -150,13 +150,25 @@ final class CollectionUpdateCheckerTest extends TestCase
         // any request would fail the check: the response is a 500
         $this->assertSame(['updated' => [], 'releases' => [], 'complete' => true], $this->check([$tv, $book], [], 500));
 
-        // books are refreshed weekly, not daily
-        $book->getItem()->setCheckedAt(new \DateTimeImmutable('-6 days'));
+        // books are refreshed monthly, not daily
+        $book->getItem()->setCheckedAt(new \DateTimeImmutable('-29 days'));
         $this->assertSame(['updated' => [], 'releases' => [], 'complete' => true], $this->check([$book], [], 500));
 
-        $book->getItem()->setCheckedAt(new \DateTimeImmutable('-8 days'));
+        $book->getItem()->setCheckedAt(new \DateTimeImmutable('-31 days'));
         $this->check([$book], ['id' => 'abc', 'volumeInfo' => ['title' => 'New']]);
         $this->assertFalse($book->getItem()->isCheckDue());
+    }
+
+    public function testASeriesIsLookedUpForNewVolumesOnceAWeek(): void
+    {
+        $entry = $this->entry('Comics & Manga', 'googlebooks', 'book:v2', ['type' => 'book', 'series' => 'Saga', 'volume' => 2, 'language' => 'fr']);
+
+        // any request would fail the check: the response is a 500
+        $entry->getItem()->setCheckedAt(new \DateTimeImmutable('-6 days'));
+        $this->assertTrue($this->check([$entry], [], 500)['complete']);
+
+        $entry->getItem()->setCheckedAt(new \DateTimeImmutable('-8 days'));
+        $this->assertFalse($this->check([$entry], [], 500)['complete']);
     }
 
     public function testOnlyFiftyBooksAreRefreshedInOneRunAndTheRestStayDue(): void

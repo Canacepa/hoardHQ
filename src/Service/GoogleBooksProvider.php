@@ -26,7 +26,9 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  * is volume 3 of the series "One Piece". Searches only return part of a long series, so the numbers missing between 1 and
  * the highest one found are looked up one by one.
  *
- * Each user has a daily budget of requests (config/packages/rate_limiter.yaml); past it, a TransportException.
+ * The site's daily quota is small, so answers are shared by everyone: a search for a day, and every volume seen for a
+ * week, which makes adding a book just searched for free. Each user also has a daily budget of requests
+ * (config/packages/rate_limiter.yaml); past it, a TransportException.
  * HTTP errors are not caught here: callers handle Symfony\Contracts\HttpClient\Exception\ExceptionInterface.
  * shortcut: the series lookup stops after SERIES_BUDGET seconds (the native HTTP client is not concurrent without
  * curl.cainfo set in php.ini), and a series is recognised from its titles only; upgrade to a real series source if one appears.
@@ -41,6 +43,7 @@ final class GoogleBooksProvider
     private const SERIES_MAX_VOLUME = 300;
     private const SERIES_BUDGET = 20;     // seconds
     private const SERIES_TTL = 604800;    // a week: a long series costs hundreds of requests
+    private const SEARCH_TTL = 86400;
     private const LOOKAHEAD = 6;
     // "One Piece - Chapitre 734" is a chapter, not a volume
     private const NOT_A_VOLUME = '/\b(chapitres?|chapters?|episodes?|épisodes?|parts?|parties?|season|saison)\W*$/iu';
@@ -64,7 +67,7 @@ final class GoogleBooksProvider
         $isbn = preg_replace('/[\s-]/', '', $query);
         $q = preg_match('/^(\d{13}|\d{9}[\dXx])$/', $isbn) ? 'isbn:' . $isbn : $query;
 
-        return $this->volumes(['q' => $q, 'maxResults' => self::LIMIT, 'printType' => 'books']);
+        return $this->lookups([['q' => $q, 'maxResults' => self::LIMIT, 'printType' => 'books']], self::SEARCH_TTL)[0];
     }
 
     /**
@@ -217,15 +220,26 @@ final class GoogleBooksProvider
             }
         }
 
+        $known = [];
+        foreach ($books as $externalId => $id) {
+            $item = $this->cache->getItem($this->volumeKey($externalId));
+            if ($item->isHit()) {
+                $known[$externalId] = $item->get();
+                unset($books[$externalId]);
+            }
+        }
+
         // counted before any is sent, so an import over the budget costs Google nothing
         $this->spend(\count($books));
         $responses = array_map(fn (string $id) => $this->http->request('GET', self::API . '/' . $id, ['query' => $this->withKey([]), 'timeout' => 10]), $books);
 
         $items = [];
         foreach (array_unique($externalIds) as $externalId) {
-            if (isset($responses[$externalId])) {
+            if (isset($known[$externalId])) {
+                $items[$externalId] ??= $known[$externalId];
+            } elseif (isset($responses[$externalId])) {
                 if ($responses[$externalId]->getStatusCode() !== 404) {
-                    $volume = $this->normalize($responses[$externalId]->toArray());
+                    $volume = $this->remember($this->normalize($responses[$externalId]->toArray()));
                     $items[$volume['externalId']] ??= $volume;
                 }
             } elseif (isset($series[$externalId])) {
@@ -337,13 +351,13 @@ final class GoogleBooksProvider
     }
 
     /**
-     * The volumes each query finds, in the order of the queries. Answers are kept like a complete series is, and the ones
-     * not yet known are requested all together. Only for listing a series: new releases must be asked for afresh.
+     * The volumes each query finds, in the order of the queries. Answers are kept for $ttl seconds, and the ones not yet
+     * known are requested all together. Not for new releases, which must be asked for afresh.
      *
      * @param list<array<string, mixed>> $queries
      * @return list<list<array>>
      */
-    private function lookups(array $queries): array
+    private function lookups(array $queries, int $ttl = self::SERIES_TTL): array
     {
         $found = $requests = [];
         foreach ($queries as $i => $query) {
@@ -355,7 +369,7 @@ final class GoogleBooksProvider
         }
         foreach ($requests as $i => [$item, $response]) {
             $found[$i] = $this->readVolumes($response);
-            $this->cache->save($item->set($found[$i])->expiresAfter(self::SERIES_TTL));
+            $this->cache->save($item->set($found[$i])->expiresAfter($ttl));
         }
 
         return $found;
@@ -372,12 +386,6 @@ final class GoogleBooksProvider
         return str_pad((string) $n, $template['width'], '0', STR_PAD_LEFT);
     }
 
-    /** @return list<array{externalId: string, name: string, attributes: array<string, mixed>}> */
-    private function volumes(array $query): array
-    {
-        return $this->readVolumes($this->volumesRequest($query));
-    }
-
     private function volumesRequest(array $query): ResponseInterface
     {
         $this->spend(1);
@@ -388,7 +396,12 @@ final class GoogleBooksProvider
     private function spend(int $requests): void
     {
         $user = $this->security->getUser()?->getUserIdentifier() ?? '';
-        if ($requests && !$this->googleBooksLimiter->create($user)->consume($requests)->isAccepted()) {
+        try {
+            $accepted = !$requests || $this->googleBooksLimiter->create($user)->consume($requests)->isAccepted();
+        } catch (\InvalidArgumentException) {
+            $accepted = false; // more at once than a whole day allows
+        }
+        if (!$accepted) {
             throw new TransportException('The daily limit of Google Books lookups is used up.');
         }
     }
@@ -397,7 +410,22 @@ final class GoogleBooksProvider
     {
         $data = $response->toArray();
 
-        return array_map($this->normalize(...), array_values(array_filter($data['items'] ?? [], static fn (array $v) => isset($v['id']))));
+        $volumes = array_map($this->normalize(...), array_values(array_filter($data['items'] ?? [], static fn (array $v) => isset($v['id']))));
+
+        return array_map($this->remember(...), $volumes);
+    }
+
+    /** Keeps a volume, so that adding it to a collection later needs no request of its own. */
+    private function remember(array $volume): array
+    {
+        $this->cache->save($this->cache->getItem($this->volumeKey($volume['externalId']))->set($volume)->expiresAfter(self::SERIES_TTL));
+
+        return $volume;
+    }
+
+    private function volumeKey(string $externalId): string
+    {
+        return 'gb_v_' . sha1($externalId);
     }
 
     private function withKey(array $query): array

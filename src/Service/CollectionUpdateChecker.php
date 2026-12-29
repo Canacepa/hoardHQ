@@ -135,7 +135,8 @@ final class CollectionUpdateChecker
             // the lookup starts after the newest volume owned, so that is part of the key
             $cached = $this->cache->getItem('series_' . sha1($collection->getImportType() . '|' . $language . '|' . mb_strtolower($name) . '|' . $newest));
             if (!$cached->isHit()) {
-                if (!array_filter($items, static fn (Items $item) => $item->isCheckDue())) {
+                // weekly: each look costs several requests of the small Google Books quota
+                if (!array_filter($items, static fn (Items $item) => $item->isCheckDue('7 days'))) {
                     continue;
                 }
                 if (microtime(true) > $deadline) {
@@ -144,7 +145,7 @@ final class CollectionUpdateChecker
                     continue;
                 }
                 try {
-                    $this->cache->save($cached->set($this->volumesOf($collection->getImportType(), $name, $language, (int) $newest, $sample))->expiresAfter(86400));
+                    $this->cache->save($cached->set($this->volumesOf($collection->getImportType(), $name, $language, (int) $newest, $sample))->expiresAfter(7 * 86400));
                 } catch (HttpClientException $e) {
                     $this->logger->warning('Update check failed for the series {series}.', ['series' => $name, 'exception' => $e]);
                     $complete = false;
@@ -174,7 +175,7 @@ final class CollectionUpdateChecker
                 continue;
             }
             // a book is one Google request each, out of the user's daily budget, and its record rarely changes
-            $age = $source === GoogleBooksProvider::SOURCE ? '7 days' : '24 hours';
+            $age = $source === GoogleBooksProvider::SOURCE ? '30 days' : '24 hours';
             $due = array_filter($items, static fn (Items $item, string|int $id) => $item->isCheckDue($age) && !isset($unchecked[$id]), \ARRAY_FILTER_USE_BOTH);
             if ($source === GoogleBooksProvider::SOURCE) {
                 $due = \array_slice($due, 0, self::BOOKS_PER_RUN, true); // the rest stay due for a later run
