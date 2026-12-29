@@ -21,12 +21,7 @@ final class UserController extends AbstractController
     #[IsGranted('ROLE_USER')]
     public function index(string $slug, UserRepository $userRepository, CategoriesRepository $categoriesRepository): Response
     {
-        $user = $userRepository->findOneBy(['username' => $slug]);
-        
-
-        if (!$user) {
-        return $this->redirectToRoute('user_404');
-        }
+        $user = $userRepository->findOneBy(['username' => $slug]) ?? throw $this->createNotFoundException();
 
         // One entry per active category: how many of the user's own collections use it.
         $stats = [];
@@ -68,8 +63,8 @@ final class UserController extends AbstractController
             'contributions' => ['Contributions', $user->getCollectionsContributor()],
             'followed' => ['Followed collections', $user->getCollectionsFollowed()],
         };
-        // Other people only see the public ones.
-        $collections = array_filter($all->toArray(), fn (Collections $c) => $isSelf || $c->isPublic());
+        // Other people only see the public ones. A followed collection that went private is hidden from its follower too.
+        $collections = array_filter($all->toArray(), fn (Collections $c) => ($isSelf && $type !== 'followed') || $c->isPublic());
         $categories = $grouper->categories($collections);
         $category = array_values(array_filter((array) ($request->query->all()['category'] ?? []), 'is_string'));
         $collections = $grouper->filter($collections, $category);
@@ -130,11 +125,5 @@ final class UserController extends AbstractController
         }
 
         return $this->redirectToRoute('user_profile', ['slug' => $target->getUserIdentifier()]);
-    }
-
-    #[Route('/user/not-found', name: 'user_404')]
-    public function notFound(): Response
-    {
-        return $this->render('user/not_found.html.twig');
     }
 }

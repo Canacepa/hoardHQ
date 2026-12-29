@@ -27,7 +27,7 @@
 <section aria-label="Statistics" class="grid grid-cols-2 gap-4 @xl:gap-6 [&>*]:min-w-0 [&>:first-child]:col-span-2 @xl:grid-cols-6 @xl:[&>*]:col-span-2 @xl:[&>:nth-child(-n+2)]:col-span-3 @6xl:grid-cols-5 @6xl:[&>*]:col-span-1 @6xl:[&>:nth-child(-n+2)]:col-span-1">
     {# Collection stats open a list page, user stats open a modal. Counts only include what the viewer may see. #}
     {% set contributed = user.collectionsContributor|filter(c => isSelf or c.public) %}
-    {% set followedCollections = user.collectionsFollowed|filter(c => isSelf or c.public) %}
+    {% set followedCollections = user.collectionsFollowed|filter(c => c.public) %}
     {% for stat in [
         {label: 'Collections', icon: 'folder', value: owned|length, href: isSelf ? path('app_collections') : path('user_collections', {slug: user.username, type: 'owned'})},
         {label: 'Contributions', icon: 'pencil-square', value: contributed|length, href: path('user_collections', {slug: user.username, type: 'contributions'})},

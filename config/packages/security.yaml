@@ -23,6 +23,8 @@ security:
                 login_path: app_login
                 check_path: app_login
                 enable_csrf: true
+            # 5 failed tries a minute per username and address (25 per address), then wait
+            login_throttling: ~
             logout:
                 path: app_logout
                 # where to redirect after logout

@@ -26,6 +26,7 @@ class CollectionsFormType extends AbstractType
         $builder
             ->add('name', null, [
                 'label' => 'Collection name',
+                'empty_data' => '',
                 'attr' => [
                     'placeholder' => 'Enter the collection name',
                 ],

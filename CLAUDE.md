@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Symfony 8.0 on PHP >= 8.4, Doctrine ORM 3, Twig, Symfony UX (Turbo, Live Components, Twig Components, Stimulus), AssetMapper (no Node/webpack), Tailwind v4 via `symfonycasts/tailwind-bundle`, Mercure hub for Turbo broadcasts.
 
-**Database mismatch:** `.env` points `DATABASE_URL` at a local **MySQL 8** (`127.0.0.1:3306/HoardHQ`), but `compose.yaml` only defines **Postgres** (a Flex recipe default) plus Mercure. Migrations are generated against whichever platform is configured, so use the MySQL from `.env` (or override in `.env.local`) and don't rely on `docker compose` for the DB. Mail is `null://null` in dev.
+**Database:** `.env` points `DATABASE_URL` at a local **MySQL 8** (`127.0.0.1:3306/HoardHQ`); migrations are MySQL-only. `compose.yaml` defines MySQL 8.4 for production (set `MYSQL_PASSWORD` on the server) plus Mercure; for local dev use your own MySQL, not `docker compose`. Mail is `null://null` in dev.
 
 A parent `D:\Code\CLAUDE.md` also applies (Ruflo/claude-flow conventions); this project is a plain Symfony app in the `hoardHQ` subdirectory.
 
