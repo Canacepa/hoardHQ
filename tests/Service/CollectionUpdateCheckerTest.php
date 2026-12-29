@@ -16,10 +16,13 @@ use App\Service\IgdbProvider;
 use App\Service\TmdbProvider;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
+use Symfony\Bundle\SecurityBundle\Security;
 use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
+use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
 
 final class CollectionUpdateCheckerTest extends TestCase
 {
@@ -42,7 +45,7 @@ final class CollectionUpdateCheckerTest extends TestCase
         $repo->method('findBy')->willReturnCallback(fn (array $by) => array_values(array_filter($entries, fn (CollectionItem $e) => $e->getItem() === $by['item'])));
         $http = new MockHttpClient(fn () => new MockResponse(json_encode($response), ['http_code' => $status]));
         $cache = new ArrayAdapter();
-        $books = new GoogleBooksProvider($http, $cache, new HardcoverProvider($http, $cache, ''), '');
+        $books = new GoogleBooksProvider($http, $cache, new HardcoverProvider($http, $cache, ''), '', new RateLimiterFactory(['id' => 'gb', 'policy' => 'no_limit'], new InMemoryStorage()), $this->createStub(Security::class));
 
         return (new CollectionUpdateChecker($repo, $this->createStub(EntityManagerInterface::class), $cache, new NullLogger(), new TmdbProvider($http, 't'), new IgdbProvider($http, $cache, 'i', 's'), new BggProvider($http, 't'), $books))->check(new User());
     }
@@ -128,7 +131,7 @@ final class CollectionUpdateCheckerTest extends TestCase
             return new MockResponse(json_encode(['items' => $items]));
         });
         $cache = new ArrayAdapter();
-        $books = new GoogleBooksProvider($http, $cache, new HardcoverProvider($http, $cache, ''), '');
+        $books = new GoogleBooksProvider($http, $cache, new HardcoverProvider($http, $cache, ''), '', new RateLimiterFactory(['id' => 'gb', 'policy' => 'no_limit'], new InMemoryStorage()), $this->createStub(Security::class));
 
         $found = $books->nextVolumes('Saga', 'fr', 105, 'Saga - Tome 105: A subtitle');
 
@@ -147,9 +150,23 @@ final class CollectionUpdateCheckerTest extends TestCase
         // any request would fail the check: the response is a 500
         $this->assertSame(['updated' => [], 'releases' => [], 'complete' => true], $this->check([$tv, $book], [], 500));
 
-        $book->getItem()->setCheckedAt(new \DateTimeImmutable('-25 hours'));
+        // books are refreshed weekly, not daily
+        $book->getItem()->setCheckedAt(new \DateTimeImmutable('-6 days'));
+        $this->assertSame(['updated' => [], 'releases' => [], 'complete' => true], $this->check([$book], [], 500));
+
+        $book->getItem()->setCheckedAt(new \DateTimeImmutable('-8 days'));
         $this->check([$book], ['id' => 'abc', 'volumeInfo' => ['title' => 'New']]);
         $this->assertFalse($book->getItem()->isCheckDue());
+    }
+
+    public function testOnlyFiftyBooksAreRefreshedInOneRunAndTheRestStayDue(): void
+    {
+        $books = array_map(fn (int $i) => $this->entry('Books', 'googlebooks', "book:b$i", ['type' => 'book']), range(1, 60));
+
+        $result = $this->check($books, ['id' => 'other', 'volumeInfo' => ['title' => 'x']]);
+
+        $this->assertCount(10, array_filter($books, static fn (CollectionItem $e) => $e->getItem()->isCheckDue()));
+        $this->assertTrue($result['complete']); // otherwise the overview would repeat the check straight away
     }
 
     public function testRefreshingABookKeepsItsSeriesAndAnythingTheProviderNoLongerGives(): void

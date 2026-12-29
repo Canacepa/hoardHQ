@@ -2,7 +2,11 @@
 
 namespace App\Service;
 
+use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\DependencyInjection\Attribute\Target;
+use Symfony\Component\HttpClient\Exception\TransportException;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Contracts\Cache\CacheInterface;
 use Symfony\Contracts\Cache\ItemInterface;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
@@ -21,6 +25,7 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  * is volume 3 of the series "One Piece". Searches only return part of a long series, so the numbers missing between 1 and
  * the highest one found are looked up one by one.
  *
+ * Each user has a daily budget of requests (config/packages/rate_limiter.yaml); past it, a TransportException.
  * HTTP errors are not caught here: callers handle Symfony\Contracts\HttpClient\Exception\ExceptionInterface.
  * shortcut: the series lookup stops after SERIES_BUDGET seconds (the native HTTP client is not concurrent without
  * curl.cainfo set in php.ini), and a series is recognised from its titles only; upgrade to a real series source if one appears.
@@ -34,6 +39,7 @@ final class GoogleBooksProvider
     private const SERIES_PAGES = 10;      // 10 x 20 results
     private const SERIES_MAX_VOLUME = 300;
     private const SERIES_BUDGET = 20;     // seconds
+    private const SERIES_TTL = 604800;    // a week: a long series costs hundreds of requests
     private const LOOKAHEAD = 6;
     // "One Piece - Chapitre 734" is a chapter, not a volume
     private const NOT_A_VOLUME = '/\b(chapitres?|chapters?|episodes?|épisodes?|parts?|parties?|season|saison)\W*$/iu';
@@ -44,6 +50,8 @@ final class GoogleBooksProvider
         private CacheInterface $cache,
         private HardcoverProvider $hardcover,
         #[Autowire(env: 'GOOGLE_BOOKS_API_KEY')] private string $key,
+        #[Target('google_books')] private RateLimiterFactoryInterface $googleBooksLimiter,
+        private Security $security,
     ) {
     }
 
@@ -116,7 +124,7 @@ final class GoogleBooksProvider
 
     /**
      * Every volume of a series that Google Books knows, by volume number: the volumes its search returns for the series
-     * title, then one lookup per number missing below the highest found. Cached for an hour once complete.
+     * title, then one lookup per number missing below the highest found. Cached for a week once complete.
      *
      * @param string $key from seriesIn()
      * @return array{volumes: list<array{externalId: string, name: string, attributes: array<string, mixed>}>, missing: list<int>, complete: bool}
@@ -126,7 +134,7 @@ final class GoogleBooksProvider
         if (preg_match('/^hc(\d{1,9})$/', $key, $m)) {
             return $this->cache->get('gb_novels_' . $m[1], function (ItemInterface $item) use ($m) {
                 $series = $this->collectNovelSeries((int) $m[1]);
-                $item->expiresAfter($series['complete'] ? 3600 : 60);
+                $item->expiresAfter($series['complete'] ? self::SERIES_TTL : 60);
 
                 return $series;
             });
@@ -139,7 +147,7 @@ final class GoogleBooksProvider
 
         return $this->cache->get('gb_series_' . sha1($key), function (ItemInterface $item) use ($language, $stem) {
             $series = $this->collectSeries($language, $stem);
-            $item->expiresAfter($series['complete'] ? 3600 : 60);
+            $item->expiresAfter($series['complete'] ? self::SERIES_TTL : 60);
 
             return $series;
         });
@@ -197,15 +205,19 @@ final class GoogleBooksProvider
      */
     public function fetchMany(array $externalIds, ?string $type = null): array
     {
-        $responses = [];
+        $books = [];
         $series = [];
         foreach (array_unique($externalIds) as $externalId) {
             if (preg_match('/^book:([A-Za-z0-9_-]{1,40})$/', $externalId, $m)) {
-                $responses['book:' . $m[1]] = $this->http->request('GET', self::API . '/' . $m[1], ['query' => $this->withKey([]), 'timeout' => 10]);
+                $books['book:' . $m[1]] = $m[1];
             } elseif (preg_match('/^bookseries:([A-Za-z0-9_-]{1,300})$/', $externalId, $m)) { // title-based ("<base64>") or novel ("hc<id>")
                 $series[$externalId] = $m[1];
             }
         }
+
+        // counted before any is sent, so an import over the budget costs Google nothing
+        $this->spend(\count($books));
+        $responses = array_map(fn (string $id) => $this->http->request('GET', self::API . '/' . $id, ['query' => $this->withKey([]), 'timeout' => 10]), $books);
 
         $items = [];
         foreach (array_unique($externalIds) as $externalId) {
@@ -344,7 +356,17 @@ final class GoogleBooksProvider
 
     private function volumesRequest(array $query): ResponseInterface
     {
+        $this->spend(1);
+
         return $this->http->request('GET', self::API, ['query' => $this->withKey($query), 'timeout' => 10]);
+    }
+
+    private function spend(int $requests): void
+    {
+        $user = $this->security->getUser()?->getUserIdentifier() ?? '';
+        if ($requests && !$this->googleBooksLimiter->create($user)->consume($requests)->isAccepted()) {
+            throw new TransportException('The daily limit of Google Books lookups is used up.');
+        }
     }
 
     private function readVolumes(ResponseInterface $response): array

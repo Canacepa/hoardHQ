@@ -46,10 +46,10 @@ class Items
         $this->checkedAt = new \DateTimeImmutable();
     }
 
-    /** Not checked for 24 hours (or ever). */
-    public function isCheckDue(): bool
+    /** Not checked for that long (or ever). */
+    public function isCheckDue(string $age = '24 hours'): bool
     {
-        return $this->checkedAt === null || $this->checkedAt <= new \DateTimeImmutable('-24 hours');
+        return $this->checkedAt === null || $this->checkedAt <= new \DateTimeImmutable('-' . $age);
     }
 
     public function setCheckedAt(?\DateTimeImmutable $checkedAt): static

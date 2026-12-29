@@ -5,9 +5,13 @@ namespace App\Tests\Service;
 use App\Service\GoogleBooksProvider;
 use App\Service\HardcoverProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\HttpClient\Exception\TransportException;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
+use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
 
 final class GoogleBooksProviderTest extends TestCase
 {
@@ -24,13 +28,14 @@ final class GoogleBooksProviderTest extends TestCase
         ]];
     }
 
-    private function provider(callable $answer, string $key = ''): GoogleBooksProvider
+    private function provider(callable $answer, string $key = '', int $budget = 1000): GoogleBooksProvider
     {
         return new GoogleBooksProvider(new MockHttpClient(function (string $method, string $url) use ($answer) {
             $this->urls[] = $url;
 
             return $answer($url);
-        }), new ArrayAdapter(), $this->hardcover ?? new HardcoverProvider(new MockHttpClient(fn () => $this->fail('no Hardcover request expected')), new ArrayAdapter(), ''), $key);
+        }), new ArrayAdapter(), $this->hardcover ?? new HardcoverProvider(new MockHttpClient(fn () => $this->fail('no Hardcover request expected')), new ArrayAdapter(), ''), $key,
+            new RateLimiterFactory(['id' => 'gb', 'policy' => 'fixed_window', 'limit' => $budget, 'interval' => '1 day'], new InMemoryStorage()), $this->createStub(Security::class));
     }
 
     public function testSearchNormalizesVolumes(): void
@@ -63,6 +68,23 @@ final class GoogleBooksProviderTest extends TestCase
 
         $this->assertSame(['book:b', 'book:a'], array_column($found, 'externalId'));
         $this->assertCount(3, $this->urls); // b, a, gone: once each
+    }
+
+    public function testRequestsStopAtTheDailyBudget(): void
+    {
+        $provider = $this->provider(fn () => new MockResponse('{}'), budget: 2);
+        $provider->search('a');
+
+        try {
+            $provider->fetchMany(['book:a', 'book:b']); // one request left, two needed: neither is sent
+            $this->fail('over budget');
+        } catch (TransportException) {
+        }
+        $provider->search('b');
+        $this->assertCount(2, $this->urls);
+
+        $this->expectException(TransportException::class);
+        $provider->search('c');
     }
 
     public function testFetchManyWithNothingValidMakesNoRequest(): void

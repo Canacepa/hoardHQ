@@ -22,6 +22,7 @@ use Symfony\Contracts\HttpClient\Exception\HttpExceptionInterface;
 final class CollectionUpdateChecker
 {
     private const BUDGET = 15; // seconds
+    private const BOOKS_PER_RUN = 50;
 
     public function __construct(
         private CollectionItemRepository $entries,
@@ -172,7 +173,12 @@ final class CollectionUpdateChecker
             if ($api === null) {
                 continue;
             }
-            $due = array_filter($items, static fn (Items $item, string|int $id) => $item->isCheckDue() && !isset($unchecked[$id]), \ARRAY_FILTER_USE_BOTH);
+            // a book is one Google request each, out of the user's daily budget, and its record rarely changes
+            $age = $source === GoogleBooksProvider::SOURCE ? '7 days' : '24 hours';
+            $due = array_filter($items, static fn (Items $item, string|int $id) => $item->isCheckDue($age) && !isset($unchecked[$id]), \ARRAY_FILTER_USE_BOTH);
+            if ($source === GoogleBooksProvider::SOURCE) {
+                $due = \array_slice($due, 0, self::BOOKS_PER_RUN, true); // the rest stay due for a later run
+            }
             foreach (array_chunk($due, $size, true) as $chunk) {
                 if (microtime(true) > $deadline) {
                     $complete = false;
