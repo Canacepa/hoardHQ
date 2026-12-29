@@ -191,18 +191,6 @@
             "./config/packages/monolog.yaml"
         ]
     },
-    "symfony/notifier": {
-        "version": "8.0",
-        "recipe": {
-            "repo": "github.com/symfony/recipes",
-            "branch": "main",
-            "version": "5.0",
-            "ref": "178877daf79d2dbd62129dd03612cb1a2cb407cc"
-        },
-        "files": [
-            "./config/packages/notifier.yaml"
-        ]
-    },
     "symfony/property-info": {
         "version": "8.0",
         "recipe": {
@@ -294,21 +282,6 @@
             "./assets/icons/symfony.svg",
             "./config/packages/ux_icons.yaml"
         ]
-    },
-    "symfony/ux-live-component": {
-        "version": "3.0",
-        "recipe": {
-            "repo": "github.com/symfony/recipes",
-            "branch": "main",
-            "version": "2.6",
-            "ref": "b7130b7b5ddc2f8994bd6149d7c093b184782f0c"
-        },
-        "files": [
-            "./config/routes/ux_live_component.yaml"
-        ]
-    },
-    "symfony/ux-native": {
-        "version": "v3.0.0"
     },
     "symfony/ux-toolkit": {
         "version": "v3.0.0"

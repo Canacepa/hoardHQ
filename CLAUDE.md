@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Stack
 
-Symfony 8.0 on PHP >= 8.4, Doctrine ORM 3, Twig, Symfony UX (Turbo, Live Components, Twig Components, Stimulus), AssetMapper (no Node/webpack), Tailwind v4 via `symfonycasts/tailwind-bundle`.
+Symfony 8.0 on PHP >= 8.4, Doctrine ORM 3, Twig, Symfony UX (Turbo, Twig Components, Stimulus), AssetMapper (no Node/webpack), Tailwind v4 via `symfonycasts/tailwind-bundle`.
 
 **Database:** `.env` points `DATABASE_URL` at a local **MySQL 8** (`127.0.0.1:3306/HoardHQ`); migrations are MySQL-only. Production runs from `compose.yaml` + `Dockerfile` (FrankenPHP, mail worker, MySQL 8.4; settings and deploy commands in `.env.prod.example`); for local dev use your own MySQL, not `docker compose`. Mail is `null://null` in dev.
 
