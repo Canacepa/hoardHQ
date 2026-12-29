@@ -1,6 +1,7 @@
 {# Sort menu, shared by the collections lists and the items of a collection. It links to the current page with ?sort=<key>, keeping
    whatever else is in the query (search, filter, view). Params: sort (current key), sorts (key => label; the first is the default), label. #}
-{% set params = app.request.attributes.get('_route_params')|merge(app.request.query.all) %}
+{# a new order starts from the first page #}
+{% set params = app.request.attributes.get('_route_params')|merge(app.request.query.all)|filter((value, key) => key != 'page') %}
 {% set defaultSort = sorts|keys|first %}
 <details class="relative" data-controller="dropdown">
     <summary class="{{ sort != defaultSort ? 'inset' : 'neu-sm' }} flex h-11 cursor-pointer list-none items-center gap-2 rounded-full px-5 text-sm font-semibold text-wine outline-none focus-visible:ring-2 focus-visible:ring-wine/40 [&::-webkit-details-marker]:hidden">

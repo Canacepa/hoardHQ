@@ -1,0 +1,9 @@
+{# Previous / next for a long list, keeping the rest of the query (search, order). Params: page, pages. #}
+{% if pages > 1 %}
+    {% set params = app.request.attributes.get('_route_params')|merge(app.request.query.all) %}
+    <nav aria-label="Pages" class="flex items-center justify-center gap-4">
+        {% if page > 1 %}<twig:Button as="a" variant="neu" size="pill" rel="prev" href="{{ path(app.current_route, params|merge({page: page - 1})) }}">← Previous</twig:Button>{% endif %}
+        <span class="text-sm text-muted-ink">Page {{ page }} of {{ pages }}</span>
+        {% if page < pages %}<twig:Button as="a" variant="neu" size="pill" rel="next" href="{{ path(app.current_route, params|merge({page: page + 1})) }}">Next →</twig:Button>{% endif %}
+    </nav>
+{% endif %}

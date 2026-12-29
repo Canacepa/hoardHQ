@@ -26,11 +26,15 @@ use App\Service\TmdbProvider;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface as HttpClientException;
 use App\Repository\CollectionsRepository;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Tools\Pagination\Paginator;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpFoundation\Request;
 
 final class CollectionsController extends AbstractController
 {
+    private const ITEMS_PER_PAGE = 60;
+    private const BROWSE_PER_PAGE = 24;
+
     /** Most ids one import takes; above the longest series offered with checkboxes. More is refused, never cut short. */
     private const MAX_IMPORT = 500;
 
@@ -69,8 +73,13 @@ final class CollectionsController extends AbstractController
     public function browse(Request $request, CollectionsRepository $repository): Response
     {
         $q = trim($request->query->getString('q'));
+        // the joins are what the cards show: without them each card asks for its own
         $search = $repository->createQueryBuilder('c')
+            ->addSelect('o', 'cat', 'cover', 'coverItem')
             ->join('c.owner', 'o')
+            ->leftJoin('c.category', 'cat')
+            ->leftJoin('c.coverEntry', 'cover')
+            ->leftJoin('cover.item', 'coverItem')
             ->andWhere('c.public = true')
             ->andWhere('c.owner != :me')
             ->setParameter('me', $this->getUser())
@@ -81,10 +90,14 @@ final class CollectionsController extends AbstractController
             $search->andWhere("(c.name LIKE :q ESCAPE '!' OR c.description LIKE :q ESCAPE '!' OR o.username LIKE :q ESCAPE '!')")
                 ->setParameter('q', '%' . preg_replace('/[!%_]/', '!$0', $q) . '%');
         }
-        $collections = $search->getQuery()->getResult();
-        if ($q !== '') {
-            // While searching, only the results are shown.
-            return $this->render('collections/browse.html.twig', ['collections' => $collections, 'popular' => [], 'q' => $q]);
+        $found = new Paginator($search, fetchJoinCollection: false);
+        $total = \count($found);
+        [$page, $pages] = $this->page($request, $total, self::BROWSE_PER_PAGE);
+        $found->getQuery()->setFirstResult(($page - 1) * self::BROWSE_PER_PAGE)->setMaxResults(self::BROWSE_PER_PAGE);
+        $view = ['collections' => iterator_to_array($found), 'total' => $total, 'page' => $page, 'pages' => $pages, 'popular' => [], 'q' => $q];
+        if ($q !== '' || $page > 1) {
+            // Popular belongs to the front page of Browse only.
+            return $this->render('collections/browse.html.twig', $view);
         }
 
         // Most followed first, then most recently updated.
@@ -100,7 +113,7 @@ final class CollectionsController extends AbstractController
             ->getQuery()
             ->getResult();
 
-        return $this->render('collections/browse.html.twig', ['collections' => $collections, 'popular' => $popular, 'q' => '']);
+        return $this->render('collections/browse.html.twig', ['popular' => $popular] + $view);
     }
 
     #[Route('/collections/category/{slug}', name: 'app_collections_category')]
@@ -143,12 +156,18 @@ final class CollectionsController extends AbstractController
             $entries = array_values(array_filter($entries, static fn (CollectionItem $e) => false !== mb_stripos($e->getItem()->getName(), $q)));
         }
         $sort = $sorter->sortFrom($request->query->getString('sort'), $collection);
+        // shortcut: every entry is still loaded to search and sort it, only one page is drawn; move both into SQL when
+        // collections reach thousands of items
+        [$page, $pages] = $this->page($request, \count($entries), self::ITEMS_PER_PAGE);
 
         return $this->render('collections/show.html.twig', [
             'q' => $q,
             'sort' => $sort,
             'sorts' => $sorter->optionsFor($collection),
-            'entries' => $sorter->sort($entries, $sort),
+            'entries' => \array_slice($sorter->sort($entries, $sort), ($page - 1) * self::ITEMS_PER_PAGE, self::ITEMS_PER_PAGE),
+            'matches' => \count($entries),
+            'page' => $page,
+            'pages' => $pages,
             'collection' => $collection,
             'isOwner' => $collection->getOwner() === $user,
             'canEdit' => $this->canEdit($collection, $user),
@@ -297,7 +316,7 @@ final class CollectionsController extends AbstractController
         $collection->touch();
         $em->flush();
 
-        return $this->redirectToRoute('app_collections_show', ['id' => $collection->getId()]);
+        return $this->entryStatus($collection, $item);
     }
 
     /** Games: sets the platform of an entry that has a status (empty = none). It must be one of the game's platforms. */
@@ -316,7 +335,7 @@ final class CollectionsController extends AbstractController
         $collection->touch();
         $em->flush();
 
-        return $this->redirectToRoute('app_collections_show', ['id' => $collection->getId()]);
+        return $this->entryStatus($collection, $item);
     }
 
     /** Books and manga: marks an entry as read or not read (the Read flag is separate from the status). */
@@ -333,7 +352,7 @@ final class CollectionsController extends AbstractController
         $collection->touch();
         $em->flush();
 
-        return $this->redirectToRoute('app_collections_show', ['id' => $collection->getId()]);
+        return $this->entryStatus($collection, $item);
     }
 
     /** Ticks or un-ticks one episode, a season or the whole show; see CollectionItem::toggleWatched() for the targets. */
@@ -349,7 +368,13 @@ final class CollectionsController extends AbstractController
         $collection->touch();
         $em->flush();
 
-        return $this->redirectToRoute('app_collections_show', ['id' => $collection->getId()]);
+        return $this->entryStatus($collection, $item);
+    }
+
+    /** What a status click gets back: the two blocks of that one entry, which status_controller.js swaps into the page. */
+    private function entryStatus(Collections $collection, CollectionItem $entry): Response
+    {
+        return $this->render('collections/_entry_status.html.twig', ['collection' => $collection, 'entry' => $entry]);
     }
 
     /** Shared checks for the watch-state routes: editor, valid CSRF token, movie/TV collection, entry of this collection. */
@@ -444,7 +469,18 @@ final class CollectionsController extends AbstractController
         $collection->touch();
         $em->flush();
 
-        return $this->redirectToRoute('app_collections_show', ['id' => $collection->getId()]);
+        // back to the same search, order and page
+        $here = array_intersect_key($request->query->all(), ['q' => 1, 'sort' => 1, 'page' => 1]);
+
+        return $this->redirectToRoute('app_collections_show', ['id' => $collection->getId()] + $here);
+    }
+
+    /** @return array{int, int} the page asked for, kept within what there is, and the number of pages */
+    private function page(Request $request, int $total, int $perPage): array
+    {
+        $pages = max(1, (int) ceil($total / $perPage));
+
+        return [max(1, min((int) $request->query->getString('page'), $pages)), $pages];
     }
 
     /** Adding items and publishing need a confirmed email address. */

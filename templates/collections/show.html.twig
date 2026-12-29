@@ -59,9 +59,11 @@
     </div>
 </section>
 
+{# where a removal comes back to #}
+{% set here = app.request.query.all|filter((value, key) => key in ['q', 'sort', 'page']) %}
 <section aria-label="Items" class="group/sel flex flex-col gap-5"{% if canEdit %} data-controller="selection" data-action="change->selection#count"{% endif %}>
     <div class="flex flex-wrap items-center justify-between gap-4">
-        <h2 class="text-[28px]">Items <span class="text-lg text-muted-ink">({{ q ? entries|length ~ ' of ' : '' }}{{ collection.entries|length }})</span></h2>
+        <h2 class="text-[28px]">Items <span class="text-lg text-muted-ink">({{ q ? matches ~ ' of ' : '' }}{{ collection.entries|length }})</span></h2>
         <form method="get" action="{{ path('app_collections_show', {id: collection.id}) }}" role="search" class="flex min-w-[200px] flex-1 items-center justify-end gap-3 sm:max-w-md">
             <input type="hidden" name="sort" value="{{ sort }}">
             <label class="inset flex h-12 min-w-0 flex-1 items-center gap-2.5 rounded-full px-5 text-muted-ink focus-within:ring-2 focus-within:ring-wine/40">
@@ -84,7 +86,7 @@
                 {% if collection.hasStatus %}{% set bulkActions = bulkActions|merge([{kind: 'clear', label: 'Clear status', icon: 'x-circle'}]) %}{% endif %}
                 {% if collection.hasReadFlag %}{% set bulkActions = bulkActions|merge([{kind: 'read', label: 'Mark as read', icon: 'check-circle'}, {kind: 'unread', label: 'Mark as unread', icon: 'x-circle'}]) %}{% endif %}
                 {% set bulkActions = bulkActions|merge([{kind: 'remove', label: 'Remove', icon: 'trash'}]) %}
-                {% include 'collections/_bulk_controls.html.twig' with {actions: bulkActions, label: 'Edit items', noun: 'items'} only %}
+                {% include 'collections/_bulk_controls.html.twig' with {actions: bulkActions, label: 'Edit items', noun: 'items', allText: pages > 1 ? 'Select page' : 'Select all'} only %}
                 {% if collection.importable %}
                     <twig:Button as="a" variant="wine" size="md" href="{{ path('app_items_import', {id: collection.id}) }}" class="group-data-[selecting]/sel:hidden"><twig:ux:icon name="heroicons:plus" class="size-5" /></twig:Button>
                 {% endif %}
@@ -98,7 +100,7 @@
                     {# Edit mode: clicking anywhere on the card ticks it (the label points at the checkbox) instead of opening the modal. #}
                     <label for="pick-{{ entry.id }}" aria-hidden="true" class="absolute inset-0 z-[5] hidden cursor-pointer rounded-[22px] group-data-[selecting]/sel:block"></label>
                     <twig:Checkbox id="pick-{{ entry.id }}" class="absolute left-4 top-4 z-10 hidden size-6 bg-cream! checked:bg-wine! group-data-[selecting]/sel:block" name="entry[]" value="{{ entry.id }}" form="bulk" aria-label="Select {{ entry.item.name }}" />
-                    <form method="post" action="{{ path('app_items_bulk', {id: collection.id}) }}" class="absolute right-5 top-5 z-10">
+                    <form method="post" action="{{ path('app_items_bulk', {id: collection.id}|merge(here)) }}" class="absolute right-5 top-5 z-10">
                         <input type="hidden" name="_token" value="{{ csrf_token('bulk' ~ collection.id) }}">
                         <input type="hidden" name="action" value="remove">
                         <input type="hidden" name="entry[]" value="{{ entry.id }}">
@@ -116,7 +118,7 @@
                         {% endif %}
                         <span class="line-clamp-3 min-h-[3lh] text-sm font-semibold leading-snug" title="{{ entry.item.name }}">{{ entry.item.name }}</span>
                         {% if entry.condition %}<span class="mt-0.5 block text-xs text-muted-ink">{{ entry.condition }}</span>{% endif %}
-                        <span id="badge-{{ entry.id }}" class="mt-auto block min-h-6 pt-1">{% if entry.statusLabel %}<span class="inline-flex items-center gap-1 text-xs font-semibold text-wine"><twig:ux:icon name="heroicons:{{ entry.status in ['watched', 'owned'] ? 'check-circle' : (entry.watchedTotal ? 'eye' : 'bookmark') }}" class="size-3.5" />{{ entry.statusLabel }}</span>{% endif %}</span>
+                        {% include 'collections/_badge.html.twig' with {entry: entry} only %}
                     </button>
                     <dialog data-dialog-target="dialog" data-action="click->dialog#backdrop" aria-label="{{ entry.item.name }}" class="neu m-auto h-[min(88vh,680px)] w-[min(94vw,960px)] rounded-[32px] p-0 text-ink open:flex open:flex-col backdrop:bg-ink/30 backdrop:backdrop-blur-sm">
                         {% set kind = {movie: 'Movie', tv: 'TV show', game: 'Game', boardgame: 'Board game', book: 'Book'}[a.type ?? ''] ?? null %}
@@ -169,8 +171,9 @@
             <li class="col-span-full text-muted-ink">{{ q ? 'No item matches your search.' : 'No items yet.' }}</li>
         {% endfor %}
     </ul>
+    {% include 'collections/_pager.html.twig' with {page: page, pages: pages} %}
     {% if canEdit %}
-        <form id="bulk" method="post" action="{{ path('app_items_bulk', {id: collection.id}) }}">
+        <form id="bulk" method="post" action="{{ path('app_items_bulk', {id: collection.id}|merge(here)) }}">
             <input type="hidden" name="_token" value="{{ csrf_token('bulk' ~ collection.id) }}">
             <input type="hidden" name="action" value="" data-selection-target="field">
         </form>

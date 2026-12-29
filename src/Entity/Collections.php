@@ -51,7 +51,7 @@ class Collections
     /**
      * @var Collection<int, User>
      */
-    #[ORM\ManyToMany(targetEntity: User::class, inversedBy: 'collectionsFollowed')]
+    #[ORM\ManyToMany(targetEntity: User::class, inversedBy: 'collectionsFollowed', fetch: 'EXTRA_LAZY')]
     #[ORM\JoinTable(name: 'collections_followers')]
     private Collection $followers;
 

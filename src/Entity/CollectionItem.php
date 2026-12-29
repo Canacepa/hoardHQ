@@ -26,7 +26,7 @@ class CollectionItem
     #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
     private ?Collections $collection = null;
 
-    #[ORM\ManyToOne(cascade: ['persist'])]
+    #[ORM\ManyToOne(cascade: ['persist'], fetch: 'EAGER')] // every list of entries shows their items
     #[ORM\JoinColumn(nullable: false)]
     private ?Items $item = null;
 

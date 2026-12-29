@@ -2,10 +2,10 @@
    Confirm and Cancel. Cards can be ticked straight away; the action can be picked at any point before Confirm. Used for the items of a
    collection and for the collections list, so both look and work the same.
    Needs an ancestor with class group/sel and data-controller="selection", and a form with id "bulk" for Confirm to submit.
-   Params: actions (list of {kind, label, icon}), label (what Edit edits, for screen readers), noun (what the actions apply to). #}
+   Params: actions (list of {kind, label, icon}), label (what Edit edits, for screen readers), noun (what the actions apply to), allText (optional, when not everything is on the page). #}
 <twig:Button type="button" variant="neu" size="pill" data-action="selection#start" aria-label="{{ label }}" title="{{ label }}" class="group-data-[selecting]/sel:hidden"><twig:ux:icon name="heroicons:pencil-square" class="size-5" /></twig:Button>
 <div class="hidden flex-wrap items-center gap-3 group-data-[selecting]/sel:flex">
-    <twig:Button type="button" variant="neu" size="pill" data-selection-target="all" data-selection-clear-text="Deselect all" data-action="selection#toggleAll">Select all</twig:Button>
+    <twig:Button type="button" variant="neu" size="pill" data-selection-target="all" data-selection-clear-text="Deselect all" data-action="selection#toggleAll">{{ allText|default('Select all') }}</twig:Button>
     <details class="relative" data-controller="dropdown" data-selection-target="menu">
         <summary class="neu-sm flex h-12 cursor-pointer list-none items-center gap-2 rounded-full px-5 text-sm font-semibold text-wine outline-none focus-visible:ring-2 focus-visible:ring-wine/40 [&::-webkit-details-marker]:hidden">
             <span data-selection-target="label">Choose an action</span><twig:ux:icon name="heroicons:chevron-down" class="size-4" />

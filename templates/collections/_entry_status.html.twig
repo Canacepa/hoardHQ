@@ -1,0 +1,3 @@
+{# The reply to a status click: the blocks status_controller.js swaps. #}
+{% include 'collections/_badge.html.twig' with {entry: entry} only %}
+{% include 'collections/_status.html.twig' with {entry: entry, collection: collection, canEdit: true} only %}
