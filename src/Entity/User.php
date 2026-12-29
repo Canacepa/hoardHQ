@@ -33,7 +33,8 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     
     #[ORM\Column(length: 255)]
     #[Assert\NotBlank(message: 'Please enter an email')]
-    #[Assert\Email]
+    // strict: the default lets through addresses like a..b@ that the mailer then refuses, after the account is saved
+    #[Assert\Email(mode: Assert\Email::VALIDATION_MODE_STRICT)]
     #[Assert\Length(max: 255)]
     private ?string $email = null;
 

@@ -2,6 +2,7 @@
 
 namespace App\Tests\Controller;
 
+use App\Entity\User;
 use App\Repository\UserRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -65,5 +66,14 @@ final class RegistrationControllerTest extends WebTestCase
             $em->flush();
             $em->getConnection()->executeStatement('DELETE FROM messenger_messages WHERE body LIKE ?', ['%' . $prefix . '%']); // the queued emails
         }
+    }
+
+    public function testAddressesTheMailerWouldRefuseAreRejected(): void
+    {
+        $validator = static::getContainer()->get('validator');
+        foreach (['a..b@example.com', '.ab@example.com', 'ab.@example.com'] as $email) {
+            $this->assertCount(1, $validator->validatePropertyValue(User::class, 'email', $email), $email);
+        }
+        $this->assertCount(0, $validator->validatePropertyValue(User::class, 'email', "o'brien+list@example.co.uk"));
     }
 }
