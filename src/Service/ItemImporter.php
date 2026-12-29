@@ -28,11 +28,18 @@ final class ItemImporter
     public function add(Collections $collection, string $source, array $found): int
     {
         $added = 0;
+        $completed = false;
         // one per id: nothing is saved until the end, so a repeat would not be found below
         foreach (array_column($found, null, 'externalId') as $data) {
-            // An existing catalog row is reused as is: only CollectionUpdateChecker refreshes items, from their provider.
+            // An existing catalog row is reused: only CollectionUpdateChecker refreshes items, from their provider.
             $item = $this->items->findOneBy(['source' => $source, 'externalId' => $data['externalId']])
                 ?? (new Items())->setName($data['name'])->setSource($source)->setExternalId($data['externalId'])->setAttributes($data['attributes']);
+            // except that a novel's series may only be learnt after the book was first saved
+            $attributes = $item->getAttributes() ?? [];
+            if (($attributes['series'] ?? null) === null && ($data['attributes']['series'] ?? null) !== null) {
+                $item->setAttributes(['series' => $data['attributes']['series'], 'volume' => $data['attributes']['volume'] ?? null] + $attributes);
+                $completed = true;
+            }
 
             if ($item->getId() && $this->entries->findOneBy(['collection' => $collection, 'item' => $item])) {
                 continue;
@@ -45,6 +52,8 @@ final class ItemImporter
         if ($added) {
             // shortcut: two simultaneous imports of the same new item hit the unique index and the loser gets a 500; handle when it shows up.
             $collection->touch();
+        }
+        if ($added || $completed) {
             $this->em->flush();
         }
 

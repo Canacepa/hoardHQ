@@ -230,6 +230,9 @@ final class GoogleBooksProviderTest extends TestCase
         // Google knows 111, and 223 (the second ISBN of "Entre") but not 333
         $provider = $this->provider(function (string $url) {
             preg_match('/isbn:(\d+)/', urldecode($url), $m);
+            if (str_contains($url, 'q=livre')) { // a plain search, which knows nothing of series
+                return new MockResponse(json_encode(['items' => [['id' => 'g111', 'volumeInfo' => ['title' => 'Un']]]]));
+            }
 
             return new MockResponse(json_encode(['items' => in_array($m[1] ?? '', ['111', '223'], true) ? [['id' => 'g' . $m[1], 'volumeInfo' => ['title' => 'Livre ' . $m[1]]]] : []]));
         });
@@ -244,6 +247,9 @@ final class GoogleBooksProviderTest extends TestCase
         $this->assertSame(['Deux'], $series['missing']);
         $this->assertSame(['book:g111', 'book:g223'], array_column($provider->fetchMany(['bookseries:hc9']), 'externalId'));
         $this->assertArrayNotHasKey('_template', $series['volumes'][0]);
+        // ticked on its own, also after a search has seen the bare book again
+        $this->assertNull($provider->search('livre')[0]['attributes']['series']);
+        $this->assertSame(['Saga', 1], array_values(array_intersect_key($provider->fetchMany(['book:g111'])[0]['attributes'], ['series' => 0, 'volume' => 0])));
     }
 
     public function testNovelSeriesAreSkippedWhenHardcoverIsNotSetUp(): void

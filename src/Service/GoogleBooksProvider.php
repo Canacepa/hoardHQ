@@ -137,12 +137,16 @@ final class GoogleBooksProvider
     public function seriesVolumes(string $key): array
     {
         if (preg_match('/^hc(\d{1,9})$/', $key, $m)) {
-            return $this->cache->get('gb_novels_' . $m[1], function (ItemInterface $item) use ($m) {
+            $series = $this->cache->get('gb_novels_' . $m[1], function (ItemInterface $item) use ($m) {
                 $series = $this->collectNovelSeries((int) $m[1]);
                 $item->expiresAfter($series['complete'] ? self::SERIES_TTL : 60);
 
                 return $series;
             });
+            // each time: a book ticked on its own is added from its own copy, which must say which series it is in
+            array_map($this->keep(...), $series['volumes']);
+
+            return $series;
         }
 
         [$language, $stem] = $this->decodeKey($key) ?? [null, null];
@@ -418,9 +422,21 @@ final class GoogleBooksProvider
     /** Keeps a volume, so that adding it to a collection later needs no request of its own. */
     private function remember(array $volume): array
     {
-        $this->cache->save($this->cache->getItem($this->volumeKey($volume['externalId']))->set($volume)->expiresAfter(self::SERIES_TTL));
+        $kept = $this->cache->getItem($this->volumeKey($volume['externalId']))->get();
+        $copy = $volume;
+        // a novel's series comes from Hardcover, not from Google, so a later answer from Google must not wipe it
+        if (($kept['attributes']['series'] ?? null) !== null) {
+            $copy['attributes']['series'] = $kept['attributes']['series'];
+            $copy['attributes']['volume'] = $kept['attributes']['volume'];
+        }
+        $this->keep($copy);
 
         return $volume;
+    }
+
+    private function keep(array $volume): void
+    {
+        $this->cache->save($this->cache->getItem($this->volumeKey($volume['externalId']))->set($volume)->expiresAfter(self::SERIES_TTL));
     }
 
     private function volumeKey(string $externalId): string
