@@ -28,10 +28,16 @@ class RegistrationController extends AbstractController
     }
 
     #[Route('/register', name: 'app_register')]
-    public function register(Request $request, UserPasswordHasherInterface $userPasswordHasher, Security $security, EntityManagerInterface $entityManager, #[Target('registration')] RateLimiterFactoryInterface $registrationLimiter): Response
+    public function register(Request $request, UserPasswordHasherInterface $userPasswordHasher, Security $security, EntityManagerInterface $entityManager, #[Target('registration')] RateLimiterFactoryInterface $registrationLimiter, #[Target('sign_up_attempt')] RateLimiterFactoryInterface $signUpAttemptLimiter): Response
     {
         $user = new User();
         $form = $this->createForm(RegistrationFormType::class, $user);
+        // The form says when a username or email is taken, so every try counts, and past the limit none is even looked at.
+        if ($request->isMethod('POST') && !$signUpAttemptLimiter->create($request->getClientIp())->consume()->isAccepted()) {
+            $form->addError(new FormError('Too many sign-up attempts from your network. Try again in an hour.'));
+
+            return $this->render('registration/register.html.twig', ['registrationForm' => $form], new Response(status: 429));
+        }
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {

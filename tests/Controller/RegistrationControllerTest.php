@@ -8,6 +8,27 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
 final class RegistrationControllerTest extends WebTestCase
 {
+    public function testTakenAddressesCannotBeGuessedWithoutLimit(): void
+    {
+        $client = static::createClient([], ['REMOTE_ADDR' => sprintf('12.%d.%d.%d', random_int(0, 255), random_int(0, 255), random_int(0, 255))]);
+        $probe = function () use ($client): void {
+            $client->request('GET', '/register');
+            // no terms and no password, so nothing is ever created
+            $client->submitForm('Sign up', ['registration_form[username]' => 'probe', 'registration_form[email]' => 'probe@example.test']);
+        };
+        for ($i = 0; $i < 30; ++$i) {
+            $probe();
+            $this->assertResponseStatusCodeSame(422);
+        }
+
+        $probe();
+
+        $this->assertResponseStatusCodeSame(429);
+        $this->assertSelectorTextContains('body', 'Too many sign-up attempts');
+        // the fields were not checked: no word on the password, the terms or what is taken
+        $this->assertSelectorTextNotContains('body', 'Please enter a password');
+    }
+
     public function testOneAddressCanOnlyCreateFiveAccountsAnHour(): void
     {
         // the counter outlives the test run, so every run gets an address of its own

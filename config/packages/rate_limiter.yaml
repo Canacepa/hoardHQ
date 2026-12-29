@@ -16,3 +16,8 @@ framework:
             policy: sliding_window
             limit: 3
             interval: '1 hour'
+        # Every submitted sign-up form, so taken emails cannot be guessed in bulk.
+        sign_up_attempt:
+            policy: sliding_window
+            limit: 30
+            interval: '1 hour'
