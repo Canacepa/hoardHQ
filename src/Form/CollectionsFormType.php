@@ -83,7 +83,8 @@ class CollectionsFormType extends AbstractType
             'constraints' => [
                 new File(maxSize: '5M'),
                 new Callback(static function (?UploadedFile $file, ExecutionContextInterface $context): void {
-                    if ($file !== null && CollectionCover::imageExtension($file->getPathname()) === null) {
+                    // a file PHP itself rejected has no path to read; File above already reports why
+                    if ($file?->isValid() && CollectionCover::imageExtension($file->getPathname()) === null) {
                         $context->buildViolation('Please upload a JPEG, PNG or WebP picture.')->addViolation();
                     }
                 }),

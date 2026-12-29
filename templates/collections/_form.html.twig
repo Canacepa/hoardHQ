@@ -2,6 +2,7 @@
 <section{% if deletable is defined and deletable %} data-controller="dialog"{% endif %} class="neu max-w-6xl rounded-[32px] p-7 [&_label]:mb-1 [&_label]:block [&_label]:text-sm [&_label]:font-semibold [&_div]:mb-4 [&_:is(input:not([type=checkbox],[type=radio],[type=file]),textarea,select)]:inset [&_:is(input:not([type=checkbox],[type=radio],[type=file]),textarea,select)]:w-full [&_:is(input:not([type=checkbox],[type=radio],[type=file]),textarea,select)]:px-5 [&_:is(input:not([type=checkbox],[type=radio],[type=file]),textarea,select)]:outline-none [&_:is(input:not([type=checkbox],[type=radio],[type=file]),textarea,select)]:focus-visible:ring-2 [&_:is(input:not([type=checkbox],[type=radio],[type=file]),textarea,select)]:focus-visible:ring-wine/40 [&_:is(input:not([type=checkbox],[type=radio],[type=file]),select)]:h-[54px] [&_:is(input:not([type=checkbox],[type=radio],[type=file]),select)]:rounded-full [&_textarea]:min-h-28 [&_textarea]:resize-none [&_textarea]:rounded-[24px] [&_textarea]:py-3">
     {% set deletable = deletable ?? null %}
     {{ form_start(form) }}
+    {{ form_errors(form) }}
     {# Two columns from tablet width up: the fields on the left, the cover on the right (wider on desktop). #}
     <div class="mb-0! grid items-start gap-x-10 md:grid-cols-[minmax(0,1fr)_20rem] lg:grid-cols-[minmax(0,1fr)_28rem]">
         <div class="mb-0! min-w-0">

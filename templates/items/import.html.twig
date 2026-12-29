@@ -25,9 +25,10 @@
 {% endif %}
 </div>
 
+{% for message in app.flashes('import_error') %}<div role="alert" class="max-w-xl rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{{ message }}</div>{% endfor %}
 {% if error %}<div role="alert" class="max-w-xl rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{{ error }}</div>{% endif %}
 
-<form id="import-form" method="post" action="{{ path('app_items_import', {id: collection.id}) }}" class="flex flex-col gap-6">
+<form id="import-form" method="post" action="{{ path('app_items_import', q ? {id: collection.id, q: q} : {id: collection.id}) }}" class="flex flex-col gap-6">
 <input type="hidden" name="_token" value="{{ csrf_token('import' ~ collection.id) }}">
 <ul class="grid gap-6 [grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr))]">
     {% for s in series ?? [] %}

@@ -72,6 +72,13 @@ export default class extends Controller {
     preview() {
         const file = this.fileTarget.files[0];
         if (!file) return;
+        if (file.size > 5 * 1024 * 1024) {
+            this.clearFile();
+            // with no saved picture, "My picture" went away with the file; any other choice stays
+            if (!this.stored && this.checked()?.value === 'upload') this.element.querySelector('input[name$="[cover]"][value="default"]').checked = true;
+            this.sync();
+            return this.say('That picture is over 5 MB.');
+        }
         this.say('');
         this.revoke();
         const url = URL.createObjectURL(file);

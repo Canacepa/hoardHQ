@@ -76,7 +76,7 @@ final class CollectionsController extends AbstractController
         if ($q !== '') {
             // Match the name, description or owner; escape LIKE wildcards typed by the user.
             $search->andWhere("(c.name LIKE :q ESCAPE '!' OR c.description LIKE :q ESCAPE '!' OR o.username LIKE :q ESCAPE '!')")
-                ->setParameter('q', '%' . addcslashes($q, '!%_') . '%');
+                ->setParameter('q', '%' . preg_replace('/[!%_]/', '!$0', $q) . '%');
         }
         $collections = $search->getQuery()->getResult();
         if ($q !== '') {
@@ -171,7 +171,7 @@ final class CollectionsController extends AbstractController
         }
 
         return $this->render('collections/new.html.twig', [
-            'form' => $form->createView(),
+            'form' => $form,
         ]);
     }
 
@@ -205,6 +205,11 @@ final class CollectionsController extends AbstractController
                 }
                 // Re-fetch by id: the catalog is shared, so nothing but the ids is taken from the request.
                 $ids = array_slice(array_filter($request->getPayload()->all('externalId'), 'is_string'), 0, self::MAX_IMPORT);
+                if ($ids === []) {
+                    $this->addFlash('import_error', 'Tick at least one item first.');
+
+                    return $this->redirectToRoute('app_items_import', ['id' => $collection->getId()] + ($q !== '' ? ['q' => $q] : []));
+                }
                 $found = $api->fetchMany($ids, $collection->getImportType()) ?: throw $this->createNotFoundException();
                 foreach ($found as $data) {
                     $importer->add($collection, $api::SOURCE, $data);
@@ -228,7 +233,7 @@ final class CollectionsController extends AbstractController
             };
         }
 
-        return $this->render('items/import.html.twig', ['collection' => $collection, 'q' => $q, 'results' => $results, 'series' => $series, 'error' => $error]);
+        return $this->render('items/import.html.twig', ['collection' => $collection, 'q' => $q, 'results' => $results, 'series' => $series, 'error' => $error], new Response(status: $error !== null && $request->isMethod('POST') ? 422 : 200));
     }
 
     /**
@@ -489,7 +494,7 @@ final class CollectionsController extends AbstractController
 
         return $this->render('collections/edit.html.twig', [
             'collection' => $collection,
-            'form' => $form->createView(),
+            'form' => $form,
             'isOwner' => $collection->getOwner() === $this->getUser(),
         ]);
     }
