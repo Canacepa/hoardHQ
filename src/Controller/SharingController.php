@@ -115,7 +115,6 @@ final class SharingController extends AbstractController
                 ->htmlTemplate('sharing/email.html.twig')
                 ->context([
                     'owner' => $me->getUsername(),
-                    'collection' => $collection->getName(),
                     'role' => $role,
                     'url' => $this->generateUrl('app_invitation', ['token' => $token], UrlGeneratorInterface::ABSOLUTE_URL),
                 ]));

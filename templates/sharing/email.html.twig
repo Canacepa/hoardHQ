@@ -1,7 +1,10 @@
+{# This goes to any address its sender types, so it carries none of their free text, or it could be used for spam:
+   no collection name, and a username only when it is one short word, which cannot hold a sentence or a web address. #}
+{% set inviter = owner matches '/^[\\p{L}\\p{N}_-]{1,30}$/uD' ? owner : 'Someone' %}
 <p>Hi,</p>
 
-<p>{{ owner }} invited you to the HoardHQ collection “{{ collection }}” as a {{ role }}.</p>
+<p>{{ inviter }} invited you to a collection on HoardHQ as a {{ role }}.</p>
 
 <p><a href="{{ url }}">Open the invitation</a>. Log in, or create an account first. The link works once, for 7 days.</p>
 
-<p>If you do not know {{ owner }}, ignore this email.</p>
+<p>If you do not know who sent this, ignore this email.</p>

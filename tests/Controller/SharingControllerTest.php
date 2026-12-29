@@ -253,6 +253,24 @@ final class SharingControllerTest extends WebTestCase
         $this->assertSelectorNotExists('section[aria-label="Shared with me"]');
     }
 
+    public function testTheInvitationEmailCarriesNoFreeText(): void
+    {
+        $this->em()->getConnection()->executeStatement('UPDATE collections SET name = ? WHERE id = ?', ['Prize at evil.example', $this->id]);
+        $email = $this->friend->getUsername() . '@example.test';
+
+        $this->invite($email, 'viewer');
+        $this->assertStringContainsString($this->owner->getUsername() . ' invited you', $this->getMailerMessage()->getHtmlBody());
+        $this->assertStringNotContainsString('evil', $this->getMailerMessage()->getHtmlBody());
+
+        $name = 'win at evil.example ' . bin2hex(random_bytes(4)); // allowed as a username
+        $this->names[] = $name;
+        $this->em()->getConnection()->executeStatement('UPDATE user SET username = ? WHERE id = ?', [$name, $this->owner->getId()]);
+        $this->em()->clear();
+        $this->invite($email, 'viewer');
+        $this->assertStringContainsString('Someone invited you', $this->getMailerMessage()->getHtmlBody());
+        $this->assertStringNotContainsString('evil', $this->getMailerMessage()->getHtmlBody());
+    }
+
     /** Sends an invitation as the owner and returns the path in the queued email. */
     private function invite(string $email, string $role): string
     {
