@@ -6,3 +6,8 @@ framework:
             policy: fixed_window
             limit: 500
             interval: '1 day'
+        # New accounts (each sends an email) from one address.
+        registration:
+            policy: sliding_window
+            limit: 5
+            interval: '1 hour'
