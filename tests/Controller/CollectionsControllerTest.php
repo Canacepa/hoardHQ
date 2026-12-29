@@ -3,6 +3,7 @@
 namespace App\Tests\Controller;
 
 use App\Entity\Categories;
+use App\Entity\CollectionItem;
 use App\Entity\Collections;
 use App\Entity\User;
 use App\Service\TmdbProvider;
@@ -87,6 +88,38 @@ final class CollectionsControllerTest extends WebTestCase
 
         $this->assertResponseStatusCodeSame(422);
         $this->assertSelectorTextContains('main', 'TMDB could not be reached');
+    }
+
+    public function testEveryTickedItemIsAddedAndTooManyAreRefused(): void
+    {
+        $this->client->disableReboot();
+        $tmdb = new MockHttpClient(static function (string $method, string $url): MockResponse {
+            preg_match('~/movie/(\d+)~', $url, $m);
+
+            return new MockResponse(json_encode(['id' => (int) $m[1], 'title' => 'Film ' . $m[1]]));
+        });
+        static::getContainer()->set(TmdbProvider::class, new TmdbProvider($tmdb, 'x'));
+        $url = '/collections/' . $this->collection->getId() . '/items/import';
+        $token = $this->client->request('GET', $url)->filter('#import-form input[name="_token"]')->attr('value');
+        $ids = static fn (int $n) => array_map(static fn (int $i) => 'movie:' . (900000000 + $i), range(1, $n));
+
+        $this->client->request('POST', $url, ['_token' => $token, 'externalId' => $ids(501)]);
+        $this->assertResponseRedirects($url);
+        $this->client->followRedirect();
+        $this->assertSelectorTextContains('main', 'at most 500');
+
+        $this->client->request('POST', $url, ['_token' => $token, 'externalId' => $ids(25)]);
+        $this->assertResponseRedirects('/collections/' . $this->collection->getId());
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $entries = $em->getRepository(CollectionItem::class)->findBy(['collection' => $this->collection->getId()]);
+        $this->assertCount(25, $entries);
+
+        // the catalog rows are shared and outlive the collection: take them out again
+        foreach ($entries as $entry) {
+            $em->remove($entry);
+            $em->remove($entry->getItem());
+        }
+        $em->flush();
     }
 
     public function testSearchTakesLikeWildcardsLiterally(): void

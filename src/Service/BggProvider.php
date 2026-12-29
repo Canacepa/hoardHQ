@@ -44,7 +44,7 @@ final class BggProvider
     }
 
     /**
-     * Loads games by "boardgame:<id>" (anything else is skipped), in the order asked, each once, in a single request.
+     * Loads games by "boardgame:<id>" (anything else is skipped), in the order asked, each once, LIMIT to a request (BGG's maximum).
      *
      * @param string[] $externalIds
      * @return list<array{externalId: string, name: string, attributes: array<string, mixed>}>
@@ -58,7 +58,7 @@ final class BggProvider
             }
         }
 
-        return $this->things(array_slice($ids, 0, self::LIMIT));
+        return array_merge(...array_map($this->things(...), array_chunk($ids, self::LIMIT)));
     }
 
     /** @param int[] $ids */

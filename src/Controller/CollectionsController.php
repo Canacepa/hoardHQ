@@ -31,8 +31,8 @@ use Symfony\Component\HttpFoundation\Request;
 
 final class CollectionsController extends AbstractController
 {
-    /** At most one page of TMDB search results can be imported at once. */
-    private const MAX_IMPORT = 20;
+    /** Most ids one import takes; above the longest series offered with checkboxes. More is refused, never cut short. */
+    private const MAX_IMPORT = 500;
 
     #[Route('/collections', name: 'app_collections')]
     #[IsGranted('ROLE_USER')]
@@ -204,9 +204,9 @@ final class CollectionsController extends AbstractController
                     throw $this->createAccessDeniedException();
                 }
                 // Re-fetch by id: the catalog is shared, so nothing but the ids is taken from the request.
-                $ids = array_slice(array_filter($request->getPayload()->all('externalId'), 'is_string'), 0, self::MAX_IMPORT);
-                if ($ids === []) {
-                    $this->addFlash('import_error', 'Tick at least one item first.');
+                $ids = array_filter($request->getPayload()->all('externalId'), 'is_string');
+                if ($ids === [] || \count($ids) > self::MAX_IMPORT) {
+                    $this->addFlash('import_error', $ids === [] ? 'Tick at least one item first.' : 'Nothing was added: tick at most ' . self::MAX_IMPORT . ' items at a time.');
 
                     return $this->redirectToRoute('app_items_import', ['id' => $collection->getId()] + ($q !== '' ? ['q' => $q] : []));
                 }

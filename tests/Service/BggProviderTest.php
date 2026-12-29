@@ -61,6 +61,14 @@ final class BggProviderTest extends TestCase
         $this->assertStringContainsString('id=7%2C13%2C99', $this->requests[0][0]);
     }
 
+    public function testFetchManyAsksForMoreThanTwentyInSeveralRequests(): void
+    {
+        $this->provider('', '<items total="0"/>')->fetchMany(array_map(static fn (int $id) => "boardgame:$id", range(1, 45)));
+
+        $this->assertCount(3, $this->requests);
+        $this->assertStringEndsWith('id=' . implode('%2C', range(41, 45)), $this->requests[2][0]);
+    }
+
     public function testFetchManyWithNothingValidMakesNoRequest(): void
     {
         $this->assertSame([], $this->provider('', '')->fetchMany(['game:1', 'boardgame:', '']));
