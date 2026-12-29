@@ -4,6 +4,11 @@
 
 {% block content %}
 <section class="neu flex max-w-xl flex-col gap-5 rounded-[32px] p-7">
+{% if invitation is null %}
+    <h1 class="text-[36px] leading-[1.1]">This invitation no longer works</h1>
+    <p>It was already used, was cancelled or has expired. Invitations work once, for 7 days. Ask the person who invited you to send a new one.</p>
+    <twig:Button as="a" variant="wine" size="md" href="{{ path('app_overview') }}" class="self-start">Go to your overview</twig:Button>
+{% else %}
     <h1 class="text-[36px] leading-[1.1]">Join “{{ collection.name }}”</h1>
     <p>{{ collection.owner.username }} invited you to this collection as a <strong>{{ invitation.role }}</strong>{{ invitation.role == 'contributor' ? ': you can add, edit and remove its items' : ': you can look at it' }}.</p>
     <p class="text-sm text-muted-ink">You will join with the account {{ app.user.userIdentifier }}.</p>
@@ -11,5 +16,6 @@
         <input type="hidden" name="_token" value="{{ csrf_token('invitation') }}">
         <twig:Button type="submit" variant="wine" size="md">Accept</twig:Button>
     </form>
+{% endif %}
 </section>
 {% endblock %}

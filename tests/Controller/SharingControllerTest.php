@@ -214,6 +214,7 @@ final class SharingControllerTest extends WebTestCase
         $this->loginAs($this->friend);
         $this->client->request('GET', $expired);
         $this->assertResponseStatusCodeSame(404);
+        $this->assertSelectorTextContains('h1', 'This invitation no longer works');
     }
 
     public function testAMistypedAddressIsRefusedNotAnError(): void

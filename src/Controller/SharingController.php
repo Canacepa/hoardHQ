@@ -147,7 +147,8 @@ final class SharingController extends AbstractController
     {
         $invitation = $em->getRepository(CollectionInvitation::class)->findOneBy(['tokenHash' => CollectionInvitation::hash($token)]);
         if ($invitation === null || $invitation->isExpired()) {
-            throw $this->createNotFoundException('This invitation was already used, was cancelled or has expired.');
+            // a page of our own: the error page of production would not say why
+            return $this->render('sharing/invitation.html.twig', ['invitation' => null], new Response(status: Response::HTTP_NOT_FOUND));
         }
         $collection = $invitation->getCollection();
         /** @var User $user */
