@@ -15,7 +15,8 @@ RUN cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
 RUN printf 'expose_php=0\nupload_max_filesize=6M\npost_max_size=8M\nsession.save_path=/app/var/share/sessions\n' > "$PHP_INI_DIR/conf.d/app.ini"
 
 WORKDIR /app
-ENV APP_ENV=prod COMPOSER_ALLOW_SUPERUSER=1
+# APP_SHARE_DIR (cache, rate limits, sessions: on a volume) is compiled in below, so it must be set here, not only when run
+ENV APP_ENV=prod COMPOSER_ALLOW_SUPERUSER=1 APP_SHARE_DIR=var/share
 
 COPY composer.json composer.lock symfony.lock ./
 RUN composer install --no-dev --no-scripts --no-autoloader --prefer-dist --no-progress
