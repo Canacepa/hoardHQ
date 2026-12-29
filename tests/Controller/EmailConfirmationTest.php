@@ -7,6 +7,7 @@ use App\Entity\Collections;
 use App\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
 final class EmailConfirmationTest extends WebTestCase
 {
@@ -87,6 +88,51 @@ final class EmailConfirmationTest extends WebTestCase
             $em->remove($em->find(Collections::class, $id));
             $em->flush();
             $em->remove($em->find(User::class, $userId));
+            $em->flush();
+            $em->getConnection()->executeStatement('DELETE FROM messenger_messages WHERE body LIKE ?', ['%' . $name . '%']);
+        }
+    }
+
+    public function testAMistypedAddressCanBeCorrectedWithThePassword(): void
+    {
+        $client = static::createClient();
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $hasher = static::getContainer()->get(UserPasswordHasherInterface::class);
+        $name = 'v' . bin2hex(random_bytes(6));
+        $make = static function (string $username) use ($em, $hasher): User {
+            $user = (new User())->setUsername($username)->setEmail($username . '@example.test');
+            $em->persist($user->setPassword($hasher->hashPassword($user, 'secret-password')));
+
+            return $user;
+        };
+        $user = $make($name);
+        $other = $make($name . 'x');
+        $em->flush();
+        [$id, $otherId] = [$user->getId(), $other->getId()];
+        $email = static fn () => static::getContainer()->get(EntityManagerInterface::class)->getConnection()->fetchOne('SELECT email FROM `user` WHERE id = ?', [$id]);
+
+        try {
+            $client->loginUser($user);
+            $change = function (string $address, string $password) use ($client): void {
+                $client->request('GET', '/overview');
+                $client->submitForm('Change and send link', ['email' => $address, 'password' => $password]);
+            };
+
+            $change("$name.right@example.test", 'wrong');
+            $this->assertQueuedEmailCount(0);
+            $change($name . 'x@example.test', 'secret-password'); // another account's
+            $this->assertQueuedEmailCount(0);
+            $this->assertSame("$name@example.test", $email());
+
+            $change("$name.right@example.test", 'secret-password');
+            $this->assertQueuedEmailCount(1);
+            $this->assertEmailAddressContains($this->getMailerMessage(), 'to', "$name.right@example.test");
+            $this->assertSame("$name.right@example.test", $email());
+        } finally {
+            $em = static::getContainer()->get(EntityManagerInterface::class);
+            $em->clear();
+            $em->remove($em->find(User::class, $id));
+            $em->remove($em->find(User::class, $otherId));
             $em->flush();
             $em->getConnection()->executeStatement('DELETE FROM messenger_messages WHERE body LIKE ?', ['%' . $name . '%']);
         }

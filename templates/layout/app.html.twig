@@ -36,6 +36,19 @@
                 <input type="hidden" name="_token" value="{{ csrf_token('verify-resend') }}">
                 <twig:Button type="submit" variant="neu" size="pill">Send a new link</twig:Button>
             </form>
+            <details class="px-5 text-sm">
+                <summary class="cursor-pointer font-semibold text-wine">Wrong address?</summary>
+                <form method="post" action="{{ path('app_verify_change_email') }}" class="mt-3 flex flex-wrap items-end gap-3">
+                    <input type="hidden" name="_token" value="{{ csrf_token('change-email') }}">
+                    <label class="flex flex-col gap-1.5 font-semibold">New email address
+                        <input type="email" name="email" autocomplete="email" maxlength="255" required class="inset h-11 rounded-full px-5 font-normal outline-none focus-visible:ring-2 focus-visible:ring-wine/40">
+                    </label>
+                    <label class="flex flex-col gap-1.5 font-semibold">Your password
+                        <input type="password" name="password" autocomplete="current-password" required class="inset h-11 rounded-full px-5 font-normal outline-none focus-visible:ring-2 focus-visible:ring-wine/40">
+                    </label>
+                    <twig:Button type="submit" variant="neu" size="pill">Change and send link</twig:Button>
+                </form>
+            </details>
         {% endif %}
         {% block content %}{% endblock %}
         <footer class="mt-auto flex justify-end"><a href="{{ path('app_legal') }}" class="text-xs text-muted-ink underline-offset-2 hover:underline">Legal notice</a></footer>

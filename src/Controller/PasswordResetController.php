@@ -26,7 +26,7 @@ use Symfony\Component\Validator\Constraints\NotBlank;
 
 /**
  * Password reset by email, with no stored token: the link is signed, expires after an hour, and carries a fingerprint of
- * the current password, so it stops working as soon as the password changes.
+ * the current password and address, so it stops working as soon as either changes.
  */
 class PasswordResetController extends AbstractController
 {
@@ -102,6 +102,6 @@ class PasswordResetController extends AbstractController
 
     private function fingerprint(User $user): string
     {
-        return hash_hmac('sha256', (string) $user->getPassword(), $this->secret);
+        return hash_hmac('sha256', $user->getPassword() . "\0" . $user->getEmail(), $this->secret);
     }
 }

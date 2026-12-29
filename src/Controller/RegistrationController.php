@@ -19,6 +19,7 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
+use Symfony\Component\Validator\Validator\ValidatorInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use SymfonyCasts\Bundle\VerifyEmail\Exception\VerifyEmailExceptionInterface;
 
@@ -84,6 +85,44 @@ class RegistrationController extends AbstractController
                 $this->addFlash('success', 'We sent a new link to ' . $user->getEmail() . '.');
             } else {
                 $this->addFlash('error', 'We already sent several links. Check your spam folder, or try again in an hour.');
+            }
+        }
+
+        return $this->redirectToRoute('app_overview');
+    }
+
+    /**
+     * For an address typed wrong at sign-up, which could otherwise never be confirmed. Only while unconfirmed, and with
+     * the password: the address is what a password reset is sent to.
+     */
+    #[Route('/verify/change-email', name: 'app_verify_change_email', methods: ['POST'])]
+    #[IsGranted('ROLE_USER')]
+    public function changeEmail(Request $request, UserPasswordHasherInterface $hasher, ValidatorInterface $validator, EntityManagerInterface $em, #[Target('confirmation_email')] RateLimiterFactoryInterface $confirmationEmailLimiter): Response
+    {
+        if (!$this->isCsrfTokenValid('change-email', $request->getPayload()->getString('_token'))) {
+            throw $this->createAccessDeniedException();
+        }
+        /** @var User $user */
+        $user = $this->getUser();
+        if ($user->isVerified()) {
+            return $this->redirectToRoute('app_overview');
+        }
+        // counted before anything is checked: it limits guessing the password, finding taken addresses and sending mail
+        if (!$confirmationEmailLimiter->create((string) $user->getId())->consume()->isAccepted()) {
+            $this->addFlash('error', 'Too many tries. Try again in an hour.');
+        } elseif (!$hasher->isPasswordValid($user, $request->getPayload()->getString('password'))) {
+            $this->addFlash('error', 'Your email address was not changed: that password is wrong.');
+        } else {
+            $old = (string) $user->getEmail();
+            $user->setEmail(trim($request->getPayload()->getString('email')));
+            $errors = $validator->validate($user); // the same rules as at sign-up
+            if (\count($errors) > 0) {
+                $user->setEmail($old);
+                $this->addFlash('error', 'Your email address was not changed. ' . $errors[0]->getMessage());
+            } else {
+                $em->flush();
+                $this->sendConfirmation($user); // the link sent to the old address stops working with it
+                $this->addFlash('success', 'We sent a link to ' . $user->getEmail() . '.');
             }
         }
 
