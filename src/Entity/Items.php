@@ -37,7 +37,7 @@ class Items
     /**
      * @var Collection<int, categories>
      */
-    #[ORM\ManyToMany(targetEntity: categories::class, inversedBy: 'items')]
+    #[ORM\ManyToMany(targetEntity: Categories::class, inversedBy: 'items')]
     private Collection $categories;
 
     public function __construct()

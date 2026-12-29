@@ -1,53 +1,79 @@
+# Production only. Settings come from a .env file next to this one, see .env.prod.example.
+x-app: &app
+  image: hoardhq
+  restart: unless-stopped
+  environment:
+    APP_ENV: prod
+    APP_SECRET: ${APP_SECRET:?set APP_SECRET in .env}
+    APP_SHARE_DIR: var/share
+    SERVER_NAME: ${SERVER_NAME:?set SERVER_NAME in .env to your domain}
+    DEFAULT_URI: https://${SERVER_NAME}
+    DATABASE_URL: mysql://hoardhq:${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}@database:3306/HoardHQ?serverVersion=8.4.0&charset=utf8mb4
+    MESSENGER_TRANSPORT_DSN: doctrine://default?auto_setup=0
+    MAILER_DSN: ${MAILER_DSN:?set MAILER_DSN in .env}
+    TMDB_API_TOKEN: ${TMDB_API_TOKEN:-}
+    IGDB_CLIENT_ID: ${IGDB_CLIENT_ID:-}
+    IGDB_CLIENT_SECRET: ${IGDB_CLIENT_SECRET:-}
+    BGG_API_TOKEN: ${BGG_API_TOKEN:-}
+    GOOGLE_BOOKS_API_KEY: ${GOOGLE_BOOKS_API_KEY:-}
+    HARDCOVER_API_TOKEN: ${HARDCOVER_API_TOKEN:-}
+  volumes:
+    - uploads:/app/public/uploads
+    - app_share:/app/var/share
 
 services:
-###> doctrine/doctrine-bundle ###
+  app:
+    <<: *app
+    build: .
+    # applies pending migrations, then starts the web server
+    command:
+      - sh
+      - -c
+      - php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration && exec frankenphp run --config /etc/frankenphp/Caddyfile
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - uploads:/app/public/uploads
+      - app_share:/app/var/share
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      database:
+        condition: service_healthy
+
+  # sends the queued emails; without it no email ever leaves
+  worker:
+    <<: *app
+    pull_policy: never
+    command: ["php", "bin/console", "messenger:consume", "async", "--time-limit=3600", "--memory-limit=128M"]
+    healthcheck:
+      disable: true
+    depends_on:
+      app:
+        condition: service_healthy
+
   database:
     image: mysql:8.4
+    restart: unless-stopped
     environment:
       MYSQL_DATABASE: HoardHQ
       MYSQL_USER: hoardhq
-      # Set MYSQL_PASSWORD on the server, never in git. Without it no app user is created.
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
       MYSQL_RANDOM_ROOT_PASSWORD: "yes"
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1"]
+      interval: 10s
       timeout: 5s
-      retries: 5
+      retries: 10
       start_period: 60s
     volumes:
       - mysql_data:/var/lib/mysql
-###< doctrine/doctrine-bundle ###
-
-###> symfony/mercure-bundle ###
-  mercure:
-    image: dunglas/mercure
-    restart: unless-stopped
-    environment:
-      # Uncomment the following line to disable HTTPS,
-      #SERVER_NAME: ':80'
-      MERCURE_PUBLISHER_JWT_KEY: '!ChangeThisMercureHubJWTSecretKey!'
-      MERCURE_SUBSCRIBER_JWT_KEY: '!ChangeThisMercureHubJWTSecretKey!'
-      # Set the URL of your Symfony project (without trailing slash!) as value of the cors_origins directive
-      MERCURE_EXTRA_DIRECTIVES: |
-        cors_origins http://127.0.0.1:8000
-    # Comment the following line to disable the development mode
-    command: /usr/bin/caddy run --config /etc/caddy/dev.Caddyfile
-    healthcheck:
-      test: ["CMD", "curl", "-f", "https://localhost/healthz"]
-      timeout: 5s
-      retries: 5
-      start_period: 60s
-    volumes:
-      - mercure_data:/data
-      - mercure_config:/config
-###< symfony/mercure-bundle ###
 
 volumes:
-###> doctrine/doctrine-bundle ###
   mysql_data:
-###< doctrine/doctrine-bundle ###
-
-###> symfony/mercure-bundle ###
-  mercure_data:
-  mercure_config:
-###< symfony/mercure-bundle ###
+  uploads:
+  app_share:
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,14 @@
+# .env files hold real keys and must never enter the image
+.env*
+.git
+.claude
+var
+vendor
+node_modules
+assets/vendor
+public/assets
+public/bundles
+public/uploads
+graphify-out
+tests
+.phpunit.cache

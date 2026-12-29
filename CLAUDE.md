@@ -4,16 +4,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Stack
 
-Symfony 8.0 on PHP >= 8.4, Doctrine ORM 3, Twig, Symfony UX (Turbo, Live Components, Twig Components, Stimulus), AssetMapper (no Node/webpack), Tailwind v4 via `symfonycasts/tailwind-bundle`, Mercure hub for Turbo broadcasts.
+Symfony 8.0 on PHP >= 8.4, Doctrine ORM 3, Twig, Symfony UX (Turbo, Live Components, Twig Components, Stimulus), AssetMapper (no Node/webpack), Tailwind v4 via `symfonycasts/tailwind-bundle`.
 
-**Database:** `.env` points `DATABASE_URL` at a local **MySQL 8** (`127.0.0.1:3306/HoardHQ`); migrations are MySQL-only. `compose.yaml` defines MySQL 8.4 for production (set `MYSQL_PASSWORD` on the server) plus Mercure; for local dev use your own MySQL, not `docker compose`. Mail is `null://null` in dev.
+**Database:** `.env` points `DATABASE_URL` at a local **MySQL 8** (`127.0.0.1:3306/HoardHQ`); migrations are MySQL-only. Production runs from `compose.yaml` + `Dockerfile` (FrankenPHP, mail worker, MySQL 8.4; settings and deploy commands in `.env.prod.example`); for local dev use your own MySQL, not `docker compose`. Mail is `null://null` in dev.
 
 A parent `D:\Code\CLAUDE.md` also applies (Ruflo/claude-flow conventions); this project is a plain Symfony app in the `hoardHQ` subdirectory.
 
 ## Commands
 
 ```bash
-docker compose up -d mercure              # Mercure hub only; DB is the MySQL from .env
 composer install
 php bin/console doctrine:migrations:migrate
 php bin/console tailwind:build --watch    # compile assets/styles/app.css (required for styling)
@@ -33,7 +32,6 @@ Collection-hoarding app: users own **Collections**, which hold **Items** and are
 
 - Entities (`src/Entity`) are named in the plural (`Collections`, `Categories`, `Items`) — note the class `Collections` is not the Doctrine `Collection` interface it imports. `Collections` has an owner plus separate `contributors` and `viewers` many-to-many user sets (join tables `collections_contributors` / `collections_viewers`); the permission model is intended to be owner > contributor > viewer.
 - Authentication: form login (`SecurityController`), firewall `main`, user provider keyed on `username` (not email). Registration + email verification via `symfonycasts/verify-email-bundle` (`RegistrationController`, `Security/EmailVerifier`). `access_control` in `config/packages/security.yaml` is empty — authorization is done per-action with `#[IsGranted('ROLE_USER')]` on controllers, so new routes are public unless annotated.
-- `Collections` and `Items` carry `#[Broadcast]`; `templates/broadcast/*.stream.html.twig` render the Turbo Streams published through Mercure on create/update/remove. Those templates are still the generated stubs.
 - UI: `templates/base.html.twig`, reusable Twig Components in `templates/components/` (`Button`, `Navbar`, `Alert/*`, from `ux-toolkit`/shadcn styling; Tailwind merging via `twig-tailwind-extra`). Stimulus controllers live in `assets/controllers/`; JS deps are pinned in `importmap.php`, not npm.
 
 ## Work in progress
