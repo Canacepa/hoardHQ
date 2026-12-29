@@ -48,11 +48,12 @@ services:
   worker:
     <<: *app
     pull_policy: never
-    # it restarts every hour, and first deletes expired cache files, which nothing else does
+    # it restarts every hour, and first deletes what has expired, which nothing else does: cache files, and invitations
+    # (they hold the addresses of people who may never join)
     command:
       - sh
       - -c
-      - php bin/console cache:pool:prune; exec php bin/console messenger:consume async --time-limit=3600 --memory-limit=128M
+      - php bin/console cache:pool:prune; php bin/console dbal:run-sql 'DELETE FROM collection_invitation WHERE expires_at < UTC_TIMESTAMP()'; exec php bin/console messenger:consume async --time-limit=3600 --memory-limit=128M
     healthcheck:
       disable: true
     depends_on:
