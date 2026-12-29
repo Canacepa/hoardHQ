@@ -26,7 +26,7 @@ use App\Service\TmdbProvider;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface as HttpClientException;
 use App\Repository\CollectionsRepository;
 use Doctrine\ORM\EntityManagerInterface;
-use Symfony\Component\HttpFoundation\Exception\BadRequestHttpException;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpFoundation\Request;
 
 final class CollectionsController extends AbstractController
