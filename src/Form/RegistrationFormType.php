@@ -33,19 +33,25 @@ class RegistrationFormType extends AbstractType
                 // this is read and encoded in the controller
                 'mapped' => false,
                 'attr' => ['autocomplete' => 'new-password'],
-                'constraints' => [
-                    new NotBlank(
-                        message: 'Please enter a password',
-                    ),
-                    new Length(
-                        min: 6,
-                        minMessage: 'Your password should be at least {{ limit }} characters',
-                        // max length allowed by Symfony for security reasons
-                        max: 4096,
-                    ),
-                ],
+                'constraints' => self::passwordConstraints(),
             ])
         ;
+    }
+
+    /** The rules for a new password, here and at password reset. */
+    public static function passwordConstraints(): array
+    {
+        return [
+            new NotBlank(
+                message: 'Please enter a password',
+            ),
+            new Length(
+                min: 6,
+                minMessage: 'Your password should be at least {{ limit }} characters',
+                // max length allowed by Symfony for security reasons
+                max: 4096,
+            ),
+        ];
     }
 
     public function configureOptions(OptionsResolver $resolver): void

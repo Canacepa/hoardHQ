@@ -11,3 +11,8 @@ framework:
             policy: sliding_window
             limit: 5
             interval: '1 hour'
+        # Reset emails, counted per network address and per account.
+        password_reset:
+            policy: sliding_window
+            limit: 3
+            interval: '1 hour'

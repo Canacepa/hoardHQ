@@ -1,0 +1,11 @@
+{% extends 'layout/auth.html.twig' %}
+
+{% block title %} - Reset password{% endblock %}
+
+{% block form %}
+<header class="flex flex-col gap-1.5">
+    <h1 class="text-[36px] leading-[1.1]">Reset password</h1>
+    <p class="text-muted-ink">Enter your account's email and we will send you a link.</p>
+</header>
+{% include 'reset_password/_form.html.twig' with {submit_label: 'Send link'} %}
+{% endblock %}

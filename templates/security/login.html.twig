@@ -8,6 +8,10 @@
     <p class="text-muted-ink">Welcome back to your collection.</p>
 </header>
 
+{% for message in app.flashes('success') %}
+    <div role="status" class="rounded-2xl bg-wine/10 px-4 py-3 text-sm">{{ message }}</div>
+{% endfor %}
+
 <form method="post" class="flex flex-col gap-4">
     {% if error %}
         <div role="alert" class="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{{ error.messageKey|trans(error.messageData, 'security') }}</div>
@@ -23,6 +27,7 @@
         <label for="password" class="text-sm font-semibold">Password</label>
         <input type="password" name="_password" id="password" class="inset h-[54px] rounded-full px-5 outline-none" autocomplete="current-password" required>
     </div>
+    <a href="{{ path('app_forgot_password') }}" class="self-end text-sm text-muted-ink underline underline-offset-4">Forgot your password?</a>
     <div class="flex items-center gap-3">
         <twig:Checkbox name="_remember_me" id="remember_me" />
         <label for="remember_me" class="text-sm font-semibold">Remember me</label>

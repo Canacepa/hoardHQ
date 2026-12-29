@@ -1,0 +1,15 @@
+{# The shell both reset pages share. Params: form, submit_label. #}
+{% for type, messages in app.flashes(['success', 'error']) %}
+    {% for message in messages %}
+        <div role="alert" class="rounded-2xl px-4 py-3 text-sm {{ type == 'error' ? 'bg-destructive/10 text-destructive' : 'bg-wine/10' }}">{{ message }}</div>
+    {% endfor %}
+{% endfor %}
+
+<div class="[&_div]:flex [&_div]:flex-col [&_div]:gap-1.5 [&_form]:flex [&_form]:flex-col [&_form]:gap-4 [&_label]:text-sm [&_label]:font-semibold [&_input]:inset [&_input]:h-[54px] [&_input]:rounded-full [&_input]:px-5 [&_input]:outline-none [&_ul]:text-sm [&_ul]:text-destructive">
+    {{ form_start(form) }}
+        {{ form_widget(form) }}
+        <twig:Button type="submit" variant="wine" size="xl" class="mt-2">{{ submit_label }}</twig:Button>
+    {{ form_end(form) }}
+</div>
+
+<p class="text-center text-sm text-muted-ink"><a href="{{ path('app_login') }}" class="font-semibold text-wine underline underline-offset-4">Back to log in</a></p>
