@@ -5,6 +5,7 @@ namespace App\Tests\Controller;
 use App\Entity\Categories;
 use App\Entity\CollectionItem;
 use App\Entity\Collections;
+use App\Entity\Items;
 use App\Entity\User;
 use App\Service\TmdbProvider;
 use Doctrine\ORM\EntityManagerInterface;
@@ -140,6 +141,52 @@ final class CollectionsControllerTest extends WebTestCase
         $this->client->request('POST', $url, ['_token' => $token, 'externalId' => ['movie:603']]);
 
         $this->assertSame([false, false], $locked);
+    }
+
+    public function testTheCategoryIsFixedOnceTheCollectionHasItems(): void
+    {
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $other = (new Categories())->setName('Other ' . bin2hex(random_bytes(4)))->setActive(true);
+        $item = (new Items())->setName('Film')->setAttributes([]);
+        $em->persist($other);
+        $em->persist($item);
+        $em->flush();
+        [$otherId, $itemId, $movies, $id] = [$other->getId(), $item->getId(), $this->collection->getCategory()->getId(), $this->collection->getId()];
+        $url = "/collections/$id/edit";
+        // posts the raw values, as a crafted request would, whether or not the field is disabled
+        $change = function () use ($url, $otherId): void {
+            $values = $this->client->request('GET', $url)->selectButton('Save changes')->form()->getPhpValues();
+            $values['collections_form']['category'] = (string) $otherId;
+            $this->client->request('POST', $url, $values);
+            $this->assertResponseRedirects();
+        };
+        $categoryNow = static fn () => static::getContainer()->get(EntityManagerInterface::class)->find(Collections::class, $id)->getCategory()->getId();
+
+        try {
+            $change();
+            $this->assertSame($otherId, $categoryNow()); // empty: free to change
+
+            $em = static::getContainer()->get(EntityManagerInterface::class);
+            $collection = $em->find(Collections::class, $id);
+            $collection->setCategory($em->find(Categories::class, $movies));
+            $em->persist((new CollectionItem())->setCollection($collection)->setItem($em->find(Items::class, $itemId)));
+            $em->flush();
+            $em->clear();
+
+            $change();
+            $this->assertSame($movies, $categoryNow());
+        } finally {
+            $em = static::getContainer()->get(EntityManagerInterface::class);
+            $em->clear();
+            $collection = $em->find(Collections::class, $id);
+            $collection->setCategory($em->find(Categories::class, $movies));
+            foreach ($collection->getEntries() as $entry) {
+                $em->remove($entry);
+            }
+            $em->remove($em->find(Items::class, $itemId));
+            $em->remove($em->find(Categories::class, $otherId));
+            $em->flush();
+        }
     }
 
     public function testSearchTakesLikeWildcardsLiterally(): void

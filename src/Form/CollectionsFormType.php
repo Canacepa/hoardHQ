@@ -23,6 +23,9 @@ class CollectionsFormType extends AbstractType
 {
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
+        // items and their statuses belong to the category's catalogue, so it is fixed while the collection has any
+        $hasItems = !($builder->getData()?->getEntries()->isEmpty() ?? true);
+
         $builder
             ->add('name', null, [
                 'label' => 'Collection name',
@@ -42,6 +45,8 @@ class CollectionsFormType extends AbstractType
                 'label' => 'Category',
                 'class' => Categories::class,
                 'choice_label' => 'name',
+                'disabled' => $hasItems, // a value sent anyway is ignored
+                'help' => $hasItems ? 'Remove all items to change the category.' : null,
                 'query_builder' => fn (CategoriesRepository $r) => $r->createQueryBuilder('c')
                     ->andWhere('c.active = true')
                     ->orderBy('c.name'),
