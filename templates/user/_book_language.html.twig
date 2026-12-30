@@ -1,0 +1,12 @@
+{# Which editions novel series are offered in, on your own profile. Params: languages (code => name). #}
+<form method="post" action="{{ path('app_account_language') }}" class="neu flex flex-wrap items-end justify-between gap-4 rounded-[28px] p-6">
+    <input type="hidden" name="_token" value="{{ csrf_token('book-language') }}">
+    <label class="flex flex-col gap-1.5 font-semibold">Preferred language for book series
+        <select name="language" class="inset h-12 rounded-full px-5 font-normal outline-none focus-visible:ring-2 focus-visible:ring-wine/40">
+            {% for code, name in languages %}
+                <option value="{{ code }}"{{ app.user.bookLanguage == code ? ' selected' : '' }}>{{ name }}</option>
+            {% endfor %}
+        </select>
+    </label>
+    <twig:Button type="submit" variant="neu" size="pill">Save</twig:Button>
+</form>

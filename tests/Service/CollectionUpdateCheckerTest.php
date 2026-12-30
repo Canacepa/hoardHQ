@@ -120,6 +120,32 @@ final class CollectionUpdateCheckerTest extends TestCase
         $this->assertSame('Saga', $result['releases'][0]['query']);
     }
 
+    public function testNewBooksOfANovelSeriesAreLookedForInTheLanguageOwned(): void
+    {
+        $asked = [];
+        $http = new MockHttpClient(function (string $method, string $url, array $options) use (&$asked) {
+            if (!str_contains($url, 'hardcover')) {
+                return new MockResponse('{"id": "v2", "volumeInfo": {"title": "Saga - Tome 2"}, "items": []}');
+            }
+            $body = json_decode($options['body'], true);
+            if (str_contains($body['query'], 'search(')) {
+                return new MockResponse(json_encode(['data' => ['search' => ['results' => ['hits' => [['document' => ['id' => '9', 'name' => 'Saga', 'primary_books_count' => 3]]]]]]]));
+            }
+            $asked[] = $body['variables']['l'];
+
+            return new MockResponse(json_encode(['data' => ['series_by_pk' => ['name' => 'Saga'], 'book_series' => []]]));
+        });
+        $entry = $this->entry('Books', 'googlebooks', 'book:v2', ['type' => 'book', 'series' => 'Saga', 'volume' => 2, 'language' => 'fr']);
+        $repo = $this->createStub(CollectionItemRepository::class);
+        $repo->method('editableBy')->willReturn([$entry]);
+        $cache = new ArrayAdapter();
+        $books = new GoogleBooksProvider($http, $cache, new HardcoverProvider($http, $cache, 't'), '', new RateLimiterFactory(['id' => 'gb', 'policy' => 'no_limit'], new InMemoryStorage()), $this->createStub(Security::class));
+
+        (new CollectionUpdateChecker($repo, $this->createStub(EntityManagerInterface::class), $cache, new NullLogger(), new TmdbProvider($http, 't'), new IgdbProvider($http, $cache, 'i', 's'), new BggProvider($http, 't'), $books))->check(new User());
+
+        $this->assertSame('fr', $asked[0]);
+    }
+
     public function testOnlyTheNextVolumesAreLookedUpAndAOneVolumeGapIsPassed(): void
     {
         $asked = [];

@@ -107,7 +107,7 @@ final class GoogleBooksProvider
      *
      * @return list<array{key: string, name: string, summary: string, poster: string|null}>
      */
-    public function novelSeriesIn(string $query): array
+    public function novelSeriesIn(string $query, string $language = 'en'): array
     {
         if (!$this->hardcover->isConfigured()) {
             return [];
@@ -119,7 +119,8 @@ final class GoogleBooksProvider
         }
 
         return array_map(static fn (array $s) => [
-            'key' => 'hc' . $s['id'],
+            // the key says which editions to take, so the window, "add all" and the next visit agree
+            'key' => 'hc' . $s['id'] . '-' . $language,
             'name' => $s['name'],
             'summary' => ($s['author'] ? $s['author'] . ' · ' : '') . $s['books'] . ' books',
             'poster' => null,
@@ -131,14 +132,15 @@ final class GoogleBooksProvider
      * title, then one lookup per number missing below the highest found. Cached for a week once complete; so is each
      * lookup, so a series that runs out of time or budget carries on from there next time.
      *
-     * @param string $key from seriesIn()
+     * @param string $key from seriesIn() or novelSeriesIn()
      * @return array{volumes: list<array{externalId: string, name: string, attributes: array<string, mixed>}>, missing: list<int>, complete: bool}
      */
     public function seriesVolumes(string $key): array
     {
-        if (preg_match('/^hc(\d{1,9})$/', $key, $m)) {
-            $series = $this->cache->get('gb_novels_' . $m[1], function (ItemInterface $item) use ($m) {
-                $series = $this->collectNovelSeries((int) $m[1]);
+        if (preg_match('/^hc(\d{1,9})-(' . implode('|', array_keys(HardcoverProvider::LANGUAGES)) . ')$/', $key, $m)) {
+            // shared by everyone, so each language has its own copy
+            $series = $this->cache->get('gb_novels_' . $m[1] . '_' . $m[2], function (ItemInterface $item) use ($m) {
+                $series = $this->collectNovelSeries((int) $m[1], $m[2]);
                 $item->expiresAfter($series['complete'] ? self::SERIES_TTL : 60);
 
                 return $series;
@@ -262,10 +264,10 @@ final class GoogleBooksProvider
      *
      * @return array{volumes: list<array>, missing: list<string>, complete: bool}
      */
-    private function collectNovelSeries(int $id): array
+    private function collectNovelSeries(int $id, string $language): array
     {
         $started = microtime(true);
-        $series = $this->hardcover->seriesBooks($id);
+        $series = $this->hardcover->seriesBooks($id, $language);
 
         $lookup = function (string $isbn): ?array {
             $found = $this->lookups([['q' => 'isbn:' . $isbn, 'maxResults' => 1, 'printType' => 'books']])[0];

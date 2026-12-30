@@ -17,6 +17,8 @@ use Symfony\Component\HttpFoundation\Request;
 use App\Repository\UserRepository;
 use App\Entity\CollectionInvitation;
 use App\Service\CollectionUpdateChecker;
+use App\Service\HardcoverProvider;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
@@ -60,6 +62,7 @@ final class UserController extends AbstractController
             'isSelf' => $isSelf,
             'isFollowing' => $viewer instanceof User && $viewer->getFollowing()->contains($user),
             'categoryStats' => array_values($stats),
+            'bookLanguages' => HardcoverProvider::LANGUAGES,
         ]);
     }
 
@@ -139,6 +142,26 @@ final class UserController extends AbstractController
         $this->addFlash('success', 'Your account and your collections have been deleted.'); // after logout, which clears the session
 
         return $this->redirectToRoute('app_login');
+    }
+
+    #[Route('/account/language', name: 'app_account_language', methods: ['POST'])]
+    #[IsGranted('ROLE_USER')]
+    public function setBookLanguage(Request $request, EntityManagerInterface $em): Response
+    {
+        if (!$this->isCsrfTokenValid('book-language', $request->getPayload()->getString('_token'))) {
+            throw $this->createAccessDeniedException();
+        }
+        $language = $request->getPayload()->getString('language');
+        if (!isset(HardcoverProvider::LANGUAGES[$language])) {
+            throw new BadRequestHttpException();
+        }
+        /** @var User $user */
+        $user = $this->getUser();
+        $user->setBookLanguage($language);
+        $em->flush();
+        $this->addFlash('success', 'Book series will now be offered in ' . HardcoverProvider::LANGUAGES[$language] . ' first.');
+
+        return $this->redirectToRoute('user_profile', ['slug' => $user->getUserIdentifier()]);
     }
 
     #[Route('/user/{slug}/follow', name: 'user_follow', methods: ['POST'])]

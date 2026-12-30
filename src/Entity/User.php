@@ -94,6 +94,10 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column]
     private bool $isVerified = false;
 
+    /** Which editions a novel series is offered in first: a key of HardcoverProvider::LANGUAGES. */
+    #[ORM\Column(length: 2, options: ['default' => 'en'])]
+    private string $bookLanguage = 'en';
+
     public function __construct()
     {
         $this->collectionsOwned = new ArrayCollection();
@@ -107,6 +111,18 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     public function getId(): ?int
     {
         return $this->id;
+    }
+
+    public function getBookLanguage(): string
+    {
+        return $this->bookLanguage;
+    }
+
+    public function setBookLanguage(string $bookLanguage): static
+    {
+        $this->bookLanguage = $bookLanguage;
+
+        return $this;
     }
 
     public function getUsername(): ?string

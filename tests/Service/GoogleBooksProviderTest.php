@@ -237,15 +237,15 @@ final class GoogleBooksProviderTest extends TestCase
             return new MockResponse(json_encode(['items' => in_array($m[1] ?? '', ['111', '223'], true) ? [['id' => 'g' . $m[1], 'volumeInfo' => ['title' => 'Livre ' . $m[1]]]] : []]));
         });
 
-        $cards = $provider->novelSeriesIn('saga');
-        $this->assertSame([['key' => 'hc9', 'name' => 'Saga', 'summary' => 'A. Author · 3 books', 'poster' => null]], $cards);
+        $cards = $provider->novelSeriesIn('saga', 'fr');
+        $this->assertSame([['key' => 'hc9-fr', 'name' => 'Saga', 'summary' => 'A. Author · 3 books', 'poster' => null]], $cards);
 
-        $series = $provider->seriesVolumes('hc9');
+        $series = $provider->seriesVolumes('hc9-fr');
 
         $this->assertSame(['book:g111', 'book:g223'], array_column($series['volumes'], 'externalId'));
         $this->assertSame([['Saga', 1], ['Saga', 1.5]], array_map(fn ($v) => [$v['attributes']['series'], $v['attributes']['volume']], $series['volumes']));
         $this->assertSame(['Deux'], $series['missing']);
-        $this->assertSame(['book:g111', 'book:g223'], array_column($provider->fetchMany(['bookseries:hc9']), 'externalId'));
+        $this->assertSame(['book:g111', 'book:g223'], array_column($provider->fetchMany(['bookseries:hc9-fr']), 'externalId'));
         $this->assertArrayNotHasKey('_template', $series['volumes'][0]);
         // ticked on its own, also after a search has seen the bare book again
         $this->assertNull($provider->search('livre')[0]['attributes']['series']);

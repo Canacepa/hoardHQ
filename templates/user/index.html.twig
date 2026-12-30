@@ -140,6 +140,7 @@
 </section>
 {% endif %}
 {% if isSelf %}
+    {% include 'user/_book_language.html.twig' with {languages: bookLanguages} %}
     {% include 'user/_delete_account.html.twig' %}
 {% endif %}
 {% endblock %}

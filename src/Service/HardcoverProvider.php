@@ -13,17 +13,16 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  * themselves are then looked up on Google Books by ISBN (see GoogleBooksProvider), so what lands in a collection is
  * always a Google Books item.
  *
- * Every book comes with the ISBNs of its edition in the first LANGUAGES language that has one, so a series is added in
- * French when French editions exist and in English otherwise. Hardcover lists translations as books of their own at the
+ * Every book comes with the ISBNs of its edition in the language asked for, or in another of LANGUAGES when there is
+ * none (each user picks theirs on their profile). Hardcover lists translations as books of their own at the
  * same position of a series; one book per position is kept, the one most readers have.
  *
  * HTTP errors are not caught here: callers handle Symfony\Contracts\HttpClient\Exception\ExceptionInterface.
- * shortcut: the languages are fixed, make them a setting if the app gets other users.
  */
 final class HardcoverProvider
 {
-    /** Languages (ISO 639-1) to take editions in, best first. */
-    public const LANGUAGES = ['fr', 'en'];
+    /** Languages (ISO 639-1) a series can be asked for in; the first is the default. */
+    public const LANGUAGES = ['en' => 'English', 'fr' => 'French'];
 
     private const API = 'https://api.hardcover.app/v1/graphql';
     private const MAX_BOOKS = 60;
@@ -68,18 +67,19 @@ final class HardcoverProvider
 
     /**
      * The books of a series, in order, one per position (a prequel at 0.5 or a story at 1.5 counts), with the ISBNs of the
-     * edition to look up. Books with no position, compilations and books with no edition in LANGUAGES are left out.
+     * edition to look up, in $language first. Books with no position, compilations and books with no edition in LANGUAGES are left out.
      *
      * @return array{name: string, books: list<array{position: float, title: string, isbns: list<string>}>}
      */
-    public function seriesBooks(int $id): array
+    public function seriesBooks(int $id, string $language = 'en'): array
     {
-        return $this->cache->get('hc_series_' . $id, function (ItemInterface $item) use ($id) {
+        return $this->cache->get('hc_series_' . $id . '_' . $language, function (ItemInterface $item) use ($id, $language) {
+            $languages = array_values(array_unique([$language, ...array_keys(self::LANGUAGES)]));
             $item->expiresAfter(3600);
 
             $name = '';
             $byPosition = [];
-            foreach (self::LANGUAGES as $rank => $language) {
+            foreach ($languages as $rank => $language) {
                 $data = $this->graphql(
                     'query($id: Int!, $l: String!) {
                         series_by_pk(id: $id) { name }

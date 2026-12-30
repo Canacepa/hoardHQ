@@ -225,7 +225,7 @@ final class CollectionsController extends AbstractController
                 $results = array_values(array_filter($api->search($q, $collection->getImportType()), static fn (array $r) => !isset($owned[$r['externalId']])));
                 // volumes that belong to a series are offered as the whole series too
                 // (manga by volume number in the titles, novels from Hardcover's list of series)
-                $series = $api !== $books ? [] : ($collection->getImportType() === 'book' ? $books->novelSeriesIn($q) : $books->seriesIn($results));
+                $series = $api !== $books ? [] : ($collection->getImportType() === 'book' ? $books->novelSeriesIn($q, $this->getUser()->getBookLanguage()) : $books->seriesIn($results));
             }
         } catch (HttpClientException $e) {
             $error = match ($api) {

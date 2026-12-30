@@ -213,8 +213,10 @@ final class CollectionUpdateChecker
      */
     private function volumesOf(string $type, string $name, ?string $language, int $newest, string $sample): array
     {
-        if ($type === 'book') {
-            $key = array_find($this->books->novelSeriesIn($name), static fn (array $s) => mb_strtolower($s['name']) === mb_strtolower($name))['key'] ?? null;
+        // in the language of the books owned, whatever the profile says now
+        $editions = $language ?? array_key_first(HardcoverProvider::LANGUAGES);
+        if ($type === 'book' && isset(HardcoverProvider::LANGUAGES[$editions])) {
+            $key = array_find($this->books->novelSeriesIn($name, $editions), static fn (array $s) => mb_strtolower($s['name']) === mb_strtolower($name))['key'] ?? null;
             if ($key !== null) {
                 return $this->books->seriesVolumes($key)['volumes'];
             }
