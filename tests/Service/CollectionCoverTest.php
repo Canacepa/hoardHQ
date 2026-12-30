@@ -50,7 +50,7 @@ final class CollectionCoverTest extends TestCase
         $cover->apply($collection, CollectionCover::DEFAULT, $this->upload());
         $first = $collection->getThumbnail();
 
-        $this->assertMatchesRegularExpression('/^[0-9a-f]{16}\.png$/', $first);
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{16}\.webp$/', $first);
         $this->assertFileExists("$this->dir/$first");
         $this->assertSame("/uploads/covers/$first", $collection->getCoverUrl());
         $this->assertSame(CollectionCover::UPLOAD, CollectionCover::choiceOf($collection));
@@ -138,6 +138,89 @@ final class CollectionCoverTest extends TestCase
         $this->assertSame('png', CollectionCover::imageExtension($this->upload()->getPathname()));
         $this->expectException(\InvalidArgumentException::class);
         (new CollectionCover($this->dir))->apply(new Collections(), CollectionCover::UPLOAD, new UploadedFile($text, 'x.png', null, null, true));
+    }
+
+    /** Saves what GD draws to a temporary file, as an upload would arrive. */
+    private function picture(\GdImage $image, string $write = 'imagepng'): string
+    {
+        $path = tempnam(sys_get_temp_dir(), 'pic');
+        $write($image, $path);
+
+        return $path;
+    }
+
+    private function stored(string $path): string
+    {
+        $collection = new Collections();
+        (new CollectionCover($this->dir))->apply($collection, CollectionCover::UPLOAD, new UploadedFile($path, 'x', null, null, true));
+
+        return "$this->dir/{$collection->getThumbnail()}";
+    }
+
+    public function testWhatTheCameraWroteIsDroppedAndASidewaysPhotoIsTurnedUpright(): void
+    {
+        $photo = imagecreatetruecolor(64, 32);
+        imagefilledrectangle($photo, 0, 0, 31, 31, 0xff0000); // left half red
+        imagefilledrectangle($photo, 32, 0, 63, 31, 0x0000ff); // right half blue
+        $jpeg = file_get_contents($this->picture($photo, 'imagejpeg'));
+        // an EXIF block saying "turn a quarter clockwise" (orientation 6), with a note standing in for the location
+        $note = "GPS-SECRET\0";
+        $tiff = "II*\0" . pack('V', 8) . pack('v', 2)
+            . pack('vvVV', 0x010E, 2, \strlen($note), 38) // ImageDescription
+            . pack('vvVV', 0x0112, 3, 1, 6) // Orientation
+            . pack('V', 0) . $note;
+        $exif = "Exif\0\0" . $tiff;
+        $path = tempnam(sys_get_temp_dir(), 'jpg');
+        file_put_contents($path, substr($jpeg, 0, 2) . "\xff\xe1" . pack('n', \strlen($exif) + 2) . $exif . substr($jpeg, 2));
+        $this->assertSame(6, exif_read_data($path)['Orientation']);
+
+        $file = $this->stored($path);
+
+        $this->assertStringNotContainsString('GPS-SECRET', file_get_contents($file));
+        $this->assertStringNotContainsStringIgnoringCase('exif', file_get_contents($file));
+        $image = imagecreatefromwebp($file);
+        $this->assertSame([32, 64], [imagesx($image), imagesy($image)]);
+        $top = imagecolorsforindex($image, imagecolorat($image, 16, 8));
+        $bottom = imagecolorsforindex($image, imagecolorat($image, 16, 56));
+        $this->assertGreaterThan($top['blue'], $top['red']); // clockwise, so the left side went to the top
+        $this->assertGreaterThan($bottom['red'], $bottom['blue']);
+    }
+
+    public function testALargePictureIsShrunkASmallOneIsNotAndTransparencyStays(): void
+    {
+        $clear = static function (int $width, int $height): \GdImage {
+            $image = imagecreatetruecolor($width, $height);
+            imagealphablending($image, false);
+            imagefill($image, 0, 0, imagecolorallocatealpha($image, 0, 0, 0, 127));
+            imagesavealpha($image, true);
+
+            return $image;
+        };
+        foreach ([[[2400, 600], [1200, 300]], [[300, 200], [300, 200]]] as [[$width, $height], $expected]) {
+            $image = imagecreatefromwebp($this->stored($this->picture($clear($width, $height))));
+
+            $this->assertSame($expected, [imagesx($image), imagesy($image)]);
+            $this->assertSame(127, imagecolorsforindex($image, imagecolorat($image, 5, 5))['alpha']);
+        }
+    }
+
+    public function testADamagedOrHugePictureIsRefusedAndNothingIsStored(): void
+    {
+        $header = static function (int $width, int $height): string { // a PNG that stops after saying its size
+            $path = tempnam(sys_get_temp_dir(), 'png');
+            file_put_contents($path, "\x89PNG\r\n\x1a\n" . pack('N', 13) . 'IHDR' . pack('NN', $width, $height) . "\x08\x06\0\0\0" . pack('N', 0));
+
+            return $path;
+        };
+
+        $this->assertStringContainsString('could not be read', CollectionCover::problemWith($header(10, 10)));
+        $this->assertStringContainsString('too large', CollectionCover::problemWith($header(10_000, 6_000)));
+        try {
+            $this->stored($header(10, 10));
+            $this->fail('a damaged picture was stored');
+        } catch (\InvalidArgumentException) {
+            $this->assertSame([], glob($this->dir . '/*'));
+        }
     }
 
     public function testOnlyFilesThisClassMadeAreEverDeleted(): void

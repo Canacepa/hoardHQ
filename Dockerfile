@@ -7,7 +7,7 @@ COPY package.json package-lock.json ./
 RUN npm ci
 
 FROM dunglas/frankenphp:1-php8.5
-RUN install-php-extensions pdo_mysql intl opcache zip
+RUN install-php-extensions pdo_mysql intl opcache zip gd exif
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 RUN cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"

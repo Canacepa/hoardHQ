@@ -10,6 +10,9 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
  * A collection's cover: nothing (the default icon), the poster of one of its items, or a picture the user uploaded
  * (kept in public/uploads/covers, its file name in Collections::$thumbnail). At most one of the two is set.
  *
+ * An uploaded picture is never stored as sent: it is redrawn as a small WebP, which leaves behind everything a camera
+ * writes into the file besides the picture, such as where it was taken.
+ *
  * The form offers it as one choice: "default", "upload" (the picture the collection already has) or "item-<entry id>",
  * plus a file input for a new picture.
  */
@@ -17,6 +20,13 @@ final class CollectionCover
 {
     public const DEFAULT = 'default';
     public const UPLOAD = 'upload';
+
+    /** Decoding takes about 5 bytes a pixel, so this and MEMORY go together. Above every ordinary phone photo. */
+    public const MAX_PIXELS = 50_000_000;
+    private const MEMORY = '384M';
+
+    /** The longest side of a stored cover. */
+    private const MAX_SIDE = 1200;
 
     public function __construct(#[Autowire('%kernel.project_dir%/public/uploads/covers')] private string $dir)
     {
@@ -40,9 +50,7 @@ final class CollectionCover
     {
         $old = $collection->getThumbnail();
         if ($upload !== null) {
-            // the extension comes from the file's content, never from the client's file name
-            $name = bin2hex(random_bytes(8)) . '.' . (self::imageExtension($upload->getPathname()) ?? throw new \InvalidArgumentException('Not a JPEG, PNG or WebP picture.'));
-            $upload->move($this->dir, $name);
+            $name = $this->store($upload->getPathname());
             $collection->setThumbnail($name)->setCoverEntry(null);
 
             return $old;
@@ -79,6 +87,67 @@ final class CollectionCover
             IMAGETYPE_WEBP => 'webp',
             default => null,
         };
+    }
+
+    /** Why a file can't be used as a cover, in words for the person who sent it; null when it can. */
+    public static function problemWith(string $path): ?string
+    {
+        if (self::imageExtension($path) === null) {
+            return 'Please upload a JPEG, PNG or WebP picture.';
+        }
+        [$width, $height] = getimagesize($path);
+        if ($width * $height > self::MAX_PIXELS) {
+            return sprintf('That picture is too large: %d megapixels at most.', self::MAX_PIXELS / 1_000_000);
+        }
+
+        return self::decode($path) ? null : 'That picture could not be read. Try saving it again as a JPEG or PNG.';
+    }
+
+    private static function decode(string $path): ?\GdImage
+    {
+        $limit = ini_parse_quantity((string) ini_get('memory_limit'));
+        if ($limit >= 0 && $limit < ini_parse_quantity(self::MEMORY)) {
+            ini_set('memory_limit', self::MEMORY); // for this request only
+        }
+
+        // damaged files make GD warn as well as fail
+        return @imagecreatefromstring((string) file_get_contents($path)) ?: null;
+    }
+
+    /** Redraws an uploaded picture into the covers folder and returns its new file name. */
+    private function store(string $path): string
+    {
+        if (($problem = self::problemWith($path)) !== null) {
+            throw new \InvalidArgumentException($problem);
+        }
+        // phones often save a photo sideways and only note in the file which way up it goes
+        $orientation = self::imageExtension($path) === 'jpg' ? (int) (@exif_read_data($path)['Orientation'] ?? 1) : 1;
+
+        $image = self::decode($path);
+        imagepalettetotruecolor($image);
+        $scale = self::MAX_SIDE / max(imagesx($image), imagesy($image));
+        if ($scale < 1) {
+            imagealphablending($image, false); // keeps transparency
+            $image = imagescale($image, max(1, (int) round(imagesx($image) * $scale)), max(1, (int) round(imagesy($image) * $scale)));
+        }
+        // after shrinking, so that turning takes little memory. EXIF value => [degrees anticlockwise, then mirrored]
+        [$angle, $mirror] = [2 => [0, true], 3 => [180, false], 4 => [180, true], 5 => [270, true], 6 => [270, false], 7 => [90, true], 8 => [90, false]][$orientation] ?? [0, false];
+        if ($angle) {
+            $image = imagerotate($image, $angle, 0);
+        }
+        if ($mirror) {
+            imageflip($image, IMG_FLIP_HORIZONTAL);
+        }
+        imagesavealpha($image, true);
+
+        is_dir($this->dir) || mkdir($this->dir, 0o777, true);
+        $name = bin2hex(random_bytes(8)) . '.webp';
+        if (!imagewebp($image, $this->dir . '/' . $name, 85)) {
+            $this->deleteFile($name);
+            throw new \RuntimeException('The cover could not be saved.');
+        }
+
+        return $name;
     }
 
     /** Removes an uploaded picture's file, if there is one by that name. */
