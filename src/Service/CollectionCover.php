@@ -100,7 +100,22 @@ final class CollectionCover
             return sprintf('That picture is too large: %d megapixels at most.', self::MAX_PIXELS / 1_000_000);
         }
 
-        return self::decode($path) ? null : 'That picture could not be read. Try saving it again as a JPEG or PNG.';
+        return self::oneAtATime(static fn () => self::decode($path) !== null) ? null : 'That picture could not be read. Try saving it again as a JPEG or PNG.';
+    }
+
+    /**
+     * Runs $work while no other request is working on a picture. A decoded picture can take 250 MB, so a few dozen at
+     * once would use up the server's memory. Whatever $work decodes must be gone when it returns.
+     */
+    private static function oneAtATime(\Closure $work): mixed
+    {
+        $lock = fopen(sys_get_temp_dir() . '/hoardhq-cover.lock', 'c');
+        flock($lock, LOCK_EX);
+        try {
+            return $work();
+        } finally {
+            fclose($lock); // releases it
+        }
     }
 
     private static function decode(string $path): ?\GdImage
@@ -123,6 +138,15 @@ final class CollectionCover
         // phones often save a photo sideways and only note in the file which way up it goes
         $orientation = self::imageExtension($path) === 'jpg' ? (int) (@exif_read_data($path)['Orientation'] ?? 1) : 1;
 
+        $name = bin2hex(random_bytes(8)) . '.webp';
+        self::oneAtATime(fn () => $this->redraw($path, $orientation, $name));
+
+        return $name;
+    }
+
+    /** Writes the picture at $path into the covers folder as $name: smaller, upright and as WebP. */
+    private function redraw(string $path, int $orientation, string $name): void
+    {
         $image = self::decode($path);
         imagepalettetotruecolor($image);
         $scale = self::MAX_SIDE / max(imagesx($image), imagesy($image));
@@ -141,13 +165,10 @@ final class CollectionCover
         imagesavealpha($image, true);
 
         is_dir($this->dir) || mkdir($this->dir, 0o777, true);
-        $name = bin2hex(random_bytes(8)) . '.webp';
         if (!imagewebp($image, $this->dir . '/' . $name, 85)) {
             $this->deleteFile($name);
             throw new \RuntimeException('The cover could not be saved.');
         }
-
-        return $name;
     }
 
     /** Removes an uploaded picture's file, if there is one by that name. */

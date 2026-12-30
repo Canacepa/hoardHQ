@@ -223,6 +223,25 @@ final class CollectionCoverTest extends TestCase
         }
     }
 
+    public function testOnlyOnePictureIsDecodedAtATime(): void
+    {
+        // another request is working on a picture
+        $lock = fopen(sys_get_temp_dir() . '/hoardhq-cover.lock', 'c');
+        flock($lock, LOCK_EX);
+        $code = 'require $argv[1]; echo App\\Service\\CollectionCover::problemWith($argv[2]) ?? "read";';
+        $other = proc_open(
+            [PHP_BINARY, '-d', 'extension=gd', '-d', 'display_startup_errors=0', '-r', $code, '--', \dirname(__DIR__, 2) . '/vendor/autoload.php', $this->upload()->getPathname()],
+            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+        );
+
+        sleep(2);
+        $this->assertTrue(proc_get_status($other)['running'], 'it did not wait');
+        fclose($lock);
+        $this->assertStringEndsWith('read', stream_get_contents($pipes[1]));
+        proc_close($other);
+    }
+
     public function testOnlyFilesThisClassMadeAreEverDeleted(): void
     {
         mkdir($this->dir);
