@@ -100,6 +100,17 @@ final class PasswordResetControllerTest extends WebTestCase
         $this->assertQueuedEmailCount(0);
     }
 
+    public function testSwitchingIpv6AddressDoesNotStartANewCount(): void
+    {
+        $network = sprintf('2001:db8:%x:%x', random_int(0, 65535), random_int(0, 65535));
+        foreach ([1, 2, 3, 4] as $i) {
+            $this->client->setServerParameter('REMOTE_ADDR', "$network::$i");
+            $this->ask('nobody@example.test');
+        }
+
+        $this->assertResponseStatusCodeSame(429);
+    }
+
     public function testOneAccountGetsThreeEmailsAnHourWhoeverAsks(): void
     {
         foreach ([1, 2, 3, 4] as $i) {

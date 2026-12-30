@@ -13,6 +13,7 @@ use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\Form\Extension\Core\Type\EmailType;
 use Symfony\Component\Form\Extension\Core\Type\PasswordType;
 use Symfony\Component\Form\FormError;
+use Symfony\Component\HttpFoundation\IpUtils;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\UriSigner;
@@ -43,7 +44,7 @@ class PasswordResetController extends AbstractController
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            if (!$passwordResetLimiter->create('ip-' . $request->getClientIp())->consume()->isAccepted()) {
+            if (!$passwordResetLimiter->create('ip-' . IpUtils::anonymize($request->getClientIp(), 0, 8))->consume()->isAccepted()) {
                 $form->addError(new FormError('Too many requests from your network. Try again in an hour.'));
 
                 return $this->render('reset_password/request.html.twig', ['form' => $form], new Response(status: 429));

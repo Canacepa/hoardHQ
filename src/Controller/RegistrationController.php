@@ -12,6 +12,7 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\Form\FormError;
+use Symfony\Component\HttpFoundation\IpUtils;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Mime\Address;
@@ -34,8 +35,9 @@ class RegistrationController extends AbstractController
     {
         $user = new User();
         $form = $this->createForm(RegistrationFormType::class, $user);
+        // counted per IPv4 address or IPv6 /64: one connection has a whole /64 of addresses to switch between
         // The form says when a username or email is taken, so every try counts, and past the limit none is even looked at.
-        if ($request->isMethod('POST') && !$signUpAttemptLimiter->create($request->getClientIp())->consume()->isAccepted()) {
+        if ($request->isMethod('POST') && !$signUpAttemptLimiter->create(IpUtils::anonymize($request->getClientIp(), 0, 8))->consume()->isAccepted()) {
             $form->addError(new FormError('Too many sign-up attempts from your network. Try again in an hour.'));
 
             return $this->render('registration/register.html.twig', ['registrationForm' => $form], new Response(status: 429));
@@ -44,7 +46,7 @@ class RegistrationController extends AbstractController
 
         if ($form->isSubmitted() && $form->isValid()) {
             // only a form that would create an account counts, so typos cost nothing
-            if (!$registrationLimiter->create($request->getClientIp())->consume()->isAccepted()) {
+            if (!$registrationLimiter->create(IpUtils::anonymize($request->getClientIp(), 0, 8))->consume()->isAccepted()) {
                 $form->addError(new FormError('Too many accounts were created from your network. Try again in an hour.'));
 
                 return $this->render('registration/register.html.twig', ['registrationForm' => $form], new Response(status: 429));
