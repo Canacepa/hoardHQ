@@ -4,7 +4,7 @@
 
 {# Public page, so it sits on the base layout (no sidebar, nothing that needs a signed-in user). #}
 {% block body %}
-<div class="mx-auto flex min-h-dvh max-w-2xl flex-col gap-8 p-5 sm:p-8">
+<div class="mx-auto flex min-h-dvh w-[90dvw] flex-col gap-8 py-5 sm:py-8 lg:w-[80dvw]">
     <a href="{{ path('app_home') }}" class="flex items-center gap-3 self-start">
         <span class="neu-sm flex size-11 items-center justify-center rounded-2xl font-serif text-xl font-semibold text-wine" aria-hidden="true">H</span>
         <span class="font-serif text-2xl font-semibold tracking-tight">Hoard<span class="text-wine">HQ</span></span>
@@ -12,6 +12,12 @@
 
     <main class="neu flex flex-col gap-8 rounded-[32px] p-7 sm:p-10">
         <h1 class="text-[40px] leading-[1.1]">Legal notice</h1>
+
+        <section class="flex flex-col gap-3" aria-labelledby="publisher">
+            <h2 id="publisher" class="text-xl">Who runs this site</h2>
+            <p class="text-muted-ink">HoardHQ is run by Cassandre Lavallard Canacepa, a private person in France, who is responsible for the personal data it holds. Contact: <a href="mailto:contact@canacepa.com" class="font-semibold text-wine underline underline-offset-2">contact@canacepa.com</a>.</p>
+            <p class="text-muted-ink">Hosting: OVH SAS, 2 rue Kellermann, 59100 Roubaix, France, +33 9 72 10 10 07. The server is in France.</p>
+        </section>
 
         <section class="flex flex-col gap-3" aria-labelledby="sources">
             <h2 id="sources" class="text-xl">Data sources and credits</h2>
@@ -42,6 +48,7 @@
             <h2 id="terms" class="text-xl">Terms of use</h2>
             <ul class="flex list-disc flex-col gap-2 pl-5 text-muted-ink">
                 <li>HoardHQ lets you keep lists of the things you collect, and share them.</li>
+                <li>You must be at least 15 years old to create an account.</li>
                 <li>Keep your password to yourself. You are responsible for what is done with your account.</li>
                 <li>What you write and the pictures you upload must be yours to use, lawful, and respectful of others. No spam, including through invitations.</li>
                 <li>We may remove content or close accounts that break these terms.</li>
@@ -54,15 +61,21 @@
             <h2 id="privacy" class="text-xl">Privacy</h2>
             <h3 class="font-semibold">What is stored</h3>
             <p class="text-muted-ink">Your username, email address and password (as a hash, never the password itself); your collections, items, statuses and uploaded pictures; who you follow and share with; your preferred language for book series; and the email addresses you send invitations to. Network (IP) addresses are used to limit abuse and may appear in server logs.</p>
+            <h3 class="font-semibold">Why it is used</h3>
+            <p class="text-muted-ink">To run your account and collections, which is the service you sign up for; and to keep the site safe and stop abuse, which is in our legitimate interest. Invitations are sent to the addresses that users type in, for that same service.</p>
             <h3 class="font-semibold">Who can see it</h3>
             <p class="text-muted-ink">Logged-in users can see usernames, who follows whom, and public collections. The people you share a collection with can see it, and so can anyone who has its secret link. Your email address is not shown to other users.</p>
             <h3 class="font-semibold">Cookies and browser storage</h3>
             <p class="text-muted-ink">Only what the site needs: a cookie that keeps you logged in for 7 days, a "remember me" cookie for 30 days if you ask for it, a security cookie for forms, and your light or dark theme. No advertising and no tracking.</p>
             <h3 class="font-semibold">Other companies</h3>
-            <p class="text-muted-ink">Fonts load from Google, and posters load directly from the catalogues above, so those companies see your IP address. Your searches are sent to the catalogues by our server. Emails are delivered by an email provider.</p>
+            <p class="text-muted-ink">All traffic to the site passes through Cloudflare, which protects and delivers it. OVH hosts the server and delivers our emails. Fonts load from Google, and posters load directly from the catalogues above, so those companies see your IP address. Your searches are sent to the catalogues by our server.</p>
+            <p class="text-muted-ink">Cloudflare, Google and some catalogues may process data outside the European Union, including in the United States.</p>
+            <h3 class="font-semibold">How long it is kept</h3>
+            <p class="text-muted-ink">Your account and what is in it: until you delete them. An invitation: until it is used or cancelled, or for 7 days. Server logs have no fixed period; they are cleared when the site is updated. No backup copies are kept at the moment.</p>
             <h3 class="font-semibold">Deleting your data</h3>
-            <p class="text-muted-ink">Deleting your account removes it, your collections, your uploaded pictures, your follows and the invitations sent to you. Items you added to other people's collections stay there, and backups may keep data for a while.</p>
-            <p class="text-muted-ink">Questions, or a request about your data: <a href="mailto:contact@canacepa.com" class="font-semibold text-wine underline underline-offset-2">contact@canacepa.com</a>.</p>
+            <p class="text-muted-ink">Deleting your account removes it, your collections, your uploaded pictures, your follows and the invitations sent to you. Items you added to other people's collections stay there.</p>
+            <h3 class="font-semibold">Your rights</h3>
+            <p class="text-muted-ink">You can ask to see, correct, delete or receive a copy of your data, or object to how it is used, by writing to <a href="mailto:contact@canacepa.com" class="font-semibold text-wine underline underline-offset-2">contact@canacepa.com</a>. You will get an answer within one month. You can also complain to the French data protection authority, the <a href="https://www.cnil.fr/" target="_blank" rel="noopener noreferrer" class="font-semibold text-wine underline underline-offset-2">CNIL</a>.</p>
         </section>
     </main>
 
