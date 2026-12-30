@@ -181,4 +181,45 @@ final class UserControllerTest extends WebTestCase
             $em->flush();
         }
     }
+
+    public function testTheSessionKeepsOnlyWhatLoggingInNeeds(): void
+    {
+        $client = static::createClient();
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $user = (new User())->setUsername($name = 's' . bin2hex(random_bytes(6)))->setEmail($name . '@example.test')->setPassword('x');
+        $collection = (new Collections())->setOwner($user)->setName('NotForTheSession');
+        $em->persist($user);
+        $em->persist($collection);
+        $em->flush();
+        [$userId, $id] = [$user->getId(), $collection->getId()];
+
+        try {
+            $em->clear();
+            $client->loginUser($em->find(User::class, $userId));
+            $client->request('GET', '/collections'); // loads the user's collections
+            $this->assertSelectorTextContains('body', 'NotForTheSession');
+
+            $session = static::getContainer()->get('session.factory')->createSession();
+            $session->setId($client->getCookieJar()->get($session->getName())->getValue());
+            $session->start();
+            $kept = (string) $session->get('_security_main');
+            $this->assertStringContainsString($name, $kept);
+            $this->assertStringNotContainsString('NotForTheSession', $kept);
+            $this->assertStringNotContainsString($name . '@example.test', $kept);
+
+            $client->request('GET', '/collections'); // still logged in from what was kept
+            $this->assertResponseIsSuccessful();
+
+            static::getContainer()->get(EntityManagerInterface::class)->getConnection()->executeStatement('UPDATE `user` SET password = ? WHERE id = ?', ['another', $userId]);
+            $client->request('GET', '/collections');
+            $this->assertResponseRedirects(); // a changed password still ends the session
+        } finally {
+            $em = static::getContainer()->get(EntityManagerInterface::class);
+            $em->clear();
+            $em->remove($em->find(Collections::class, $id));
+            $em->flush();
+            $em->remove($em->find(User::class, $userId));
+            $em->flush();
+        }
+    }
 }

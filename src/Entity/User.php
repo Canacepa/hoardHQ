@@ -169,14 +169,21 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     }
 
     /**
-     * Ensure the session doesn't contain actual password hashes by CRC32C-hashing them, as supported since Symfony 7.3.
+     * What the session keeps of a logged-in user, and no more: the rest is loaded again on every request, and saving the
+     * whole object took along every list the page had loaded. The password hash is only kept as its CRC32C, which is
+     * enough to log the session out once the password changes (supported since Symfony 7.3).
      */
     public function __serialize(): array
     {
-        $data = (array) $this;
-        $data["\0".self::class."\0password"] = hash('crc32c', $this->password);
+        // the keys PHP gives private properties, so that they are filled in again when the session is read
+        $key = "\0".self::class."\0";
 
-        return $data;
+        return [
+            $key.'id' => $this->id,
+            $key.'username' => $this->username,
+            $key.'roles' => $this->roles,
+            $key.'password' => hash('crc32c', (string) $this->password),
+        ];
     }
 
     /**
