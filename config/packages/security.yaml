@@ -45,6 +45,12 @@ security:
         # - { path: ^/admin, roles: ROLE_ADMIN }
         # - { path: ^/profile, roles: ROLE_USER }
 
+when@prod:
+    security:
+        # Behind a tunnel or proxy the web server cannot redirect plain HTTP itself, so the app does.
+        access_control:
+            - { path: ^/, requires_channel: https }
+
 when@test:
     security:
         password_hashers:
