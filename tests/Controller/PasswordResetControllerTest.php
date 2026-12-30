@@ -62,6 +62,21 @@ final class PasswordResetControllerTest extends WebTestCase
         $this->assertResponseRedirects('/reset-password'); // already used
     }
 
+    public function testALinkStopsWorkingWhenTheAddressChanges(): void
+    {
+        $this->ask($this->name . '@example.test');
+        preg_match('~href="([^"]+)"~', $this->rendered(), $m);
+        $link = html_entity_decode($m[1]);
+        $this->client->request('GET', $link);
+        $this->assertResponseIsSuccessful();
+
+        // whoever can read the old mailbox must not get back in through it
+        static::getContainer()->get(EntityManagerInterface::class)->getConnection()
+            ->executeStatement('UPDATE `user` SET email = ? WHERE username = ?', [$this->name . '.new@example.test', $this->name]);
+        $this->client->request('GET', $link);
+        $this->assertResponseRedirects('/reset-password');
+    }
+
     public function testAnUnknownAddressGetsTheSameAnswerAndNoEmail(): void
     {
         $this->ask('nobody-' . $this->name . '@example.test');

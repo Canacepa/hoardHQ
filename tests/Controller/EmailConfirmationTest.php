@@ -137,4 +137,33 @@ final class EmailConfirmationTest extends WebTestCase
             $em->getConnection()->executeStatement('DELETE FROM messenger_messages WHERE body LIKE ?', ['%' . $name . '%']);
         }
     }
+
+    public function testAConfirmedAddressCannotBeChangedThisWay(): void
+    {
+        $client = static::createClient();
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $name = 'v' . bin2hex(random_bytes(6));
+        $user = (new User())->setUsername($name)->setEmail($name . '@example.test');
+        $em->persist($user->setPassword(static::getContainer()->get(UserPasswordHasherInterface::class)->hashPassword($user, 'secret-password')));
+        $em->flush();
+        $id = $user->getId();
+
+        try {
+            $client->loginUser($user);
+            // a form kept open from before the address was confirmed: its token and the password are both good
+            $form = $client->request('GET', '/overview')->selectButton('Change and send link')->form();
+            static::getContainer()->get(EntityManagerInterface::class)->getConnection()->executeStatement('UPDATE `user` SET is_verified = 1 WHERE id = ?', [$id]);
+            $client->submit($form, ['email' => "$name.other@example.test", 'password' => 'secret-password']);
+
+            $this->assertResponseRedirects('/overview');
+            $this->assertQueuedEmailCount(0);
+            $this->assertSame("$name@example.test", static::getContainer()->get(EntityManagerInterface::class)->getConnection()->fetchOne('SELECT email FROM `user` WHERE id = ?', [$id]));
+        } finally {
+            $em = static::getContainer()->get(EntityManagerInterface::class);
+            $em->clear();
+            $em->remove($em->find(User::class, $id));
+            $em->flush();
+            $em->getConnection()->executeStatement('DELETE FROM messenger_messages WHERE body LIKE ?', ['%' . $name . '%']);
+        }
+    }
 }
