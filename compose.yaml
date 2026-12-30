@@ -18,6 +18,7 @@ x-app: &app
     BGG_API_TOKEN: ${BGG_API_TOKEN:-}
     GOOGLE_BOOKS_API_KEY: ${GOOGLE_BOOKS_API_KEY:-}
     HARDCOVER_API_TOKEN: ${HARDCOVER_API_TOKEN:-}
+    MAIL_PING_URL: ${MAIL_PING_URL:-}
   volumes:
     - uploads:/app/public/uploads
     - app_share:/app/var/share
@@ -49,11 +50,11 @@ services:
     <<: *app
     pull_policy: never
     # it restarts every hour, and first deletes what has expired, which nothing else does: cache files, and invitations
-    # (they hold the addresses of people who may never join)
+    # (they hold the addresses of people who may never join). It also reports whether any email could not be sent.
     command:
       - sh
       - -c
-      - php bin/console cache:pool:prune; php bin/console dbal:run-sql 'DELETE FROM collection_invitation WHERE expires_at < UTC_TIMESTAMP()'; exec php bin/console messenger:consume async --time-limit=3600 --memory-limit=128M
+      - php bin/console cache:pool:prune; php bin/console dbal:run-sql 'DELETE FROM collection_invitation WHERE expires_at < UTC_TIMESTAMP()'; php bin/console app:check-mail; exec php bin/console messenger:consume async --time-limit=3600 --memory-limit=128M
     healthcheck:
       disable: true
     depends_on:

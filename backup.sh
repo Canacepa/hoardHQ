@@ -2,8 +2,15 @@
 # Copies the database and the uploaded covers to cloud storage once a day: compose.yaml, service "backup".
 set -uo pipefail
 
+# tells the monitoring service, if one is set up; "/fail" raises the alarm
+report() {
+    [[ -n ${BACKUP_PING_URL:-} ]] || return 0
+    curl -fsS -m 10 --retry 3 -o /dev/null -X POST "${BACKUP_PING_URL%/}$1" || echo "could not reach the monitoring service"
+}
+
 if [[ -z ${BACKUP_TARGET:-} ]]; then
     echo "No BACKUP_TARGET in .env: NOTHING IS BEING BACKED UP."
+    report /fail
     exec sleep infinity
 fi
 target=${BACKUP_TARGET%/}
@@ -30,10 +37,12 @@ backup() {
 while true; do
     if backup; then
         touch /tmp/ok
+        report ""
         echo "$(date -u '+%F %R') backup done"
         sleep 86400
     else
         echo "$(date -u '+%F %R') BACKUP FAILED, trying again in an hour"
+        report /fail
         sleep 3600
     fi
 done
